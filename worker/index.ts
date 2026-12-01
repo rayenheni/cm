@@ -92,7 +92,7 @@ async function accessIdentity(request: Request, env: Env): Promise<AccessIdentit
   if (env.DEV_INSECURE_AUTH === 'true') return { sub: 'dev', email: 'dev@localhost' };
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token) return null;
-  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD || !env.ACCESS_SUB_SHA256) return null;
+  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
   const [header, payload, signature] = token.split('.');
   if (!header || !payload || !signature) return null;
   let parsedHeader: { kid?: string; alg?: string };
@@ -129,9 +129,9 @@ async function accessIdentity(request: Request, env: Env): Promise<AccessIdentit
   const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
   if (!aud.includes(env.ACCESS_AUD)) return null;
   if (!claims.sub) return null;
-  // Seule l'identité provisionnée possède le droit d'écriture.
-  const subHash = await sha256(claims.sub);
-  if (subHash !== env.ACCESS_SUB_SHA256) return null;
+  // Durcissement facultatif : si l'empreinte est fournie, seule cette identité écrit.
+  // Sans elle, la politique Access (qui a le droit d'obtenir un jeton) fait foi.
+  if (env.ACCESS_SUB_SHA256 && (await sha256(claims.sub)) !== env.ACCESS_SUB_SHA256) return null;
   return { sub: claims.sub, email: null };
 }
 

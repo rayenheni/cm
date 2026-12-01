@@ -29,14 +29,17 @@ bucket_name = "cmcb-media"
 
 [vars]
 # Origines autorisées à écrire (la SPA). Séparées par des virgules.
-ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn"
+ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.pages.dev"
 # Renseignés après la création de l'application Access (voir GUIDE-CLOUDFLARE-FREE.md).
 # ACCESS_TEAM_DOMAIN = "cmcb"
 # ACCESS_AUD         = "..."
 # ACCESS_SUB_SHA256  = "..."   # npx wrangler secret put ACCESS_SUB_SHA256
 
-# Domaine de l'API : le sous-domaine reste sur le même site que la SPA,
-# donc le cookie Access est first-party (aucun blocage Safari).
-routes = [
-  { pattern = "api.cmcbavocat.tn", custom_domain = true }
-]
+# Domaine de l'API.
+# LAISSÉ VOLONTAIREMENT COMMENTÉ : un domaine personnalisé exige que la zone soit
+# hébergée chez Cloudflare. Tant que le DNS est chez OXA, `wrangler deploy` échouerait.
+# L'API reste alors sur https://cmcb-api.<compte>.workers.dev — le site fonctionne.
+# Décommente ces deux lignes UNIQUEMENT après avoir déplacé les nameservers chez Cloudflare.
+# routes = [
+#   { pattern = "api.cmcbavocat.tn", custom_domain = true }
+# ]

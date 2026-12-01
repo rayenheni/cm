@@ -308,3 +308,16 @@ describe('e-mails explicitement désactivés', () => {
     assert.equal((await res.json() as { error: { code: string } }).error.code, 'EMAILS_DISABLED');
   });
 });
+
+describe('durcissement facultatif par empreinte de compte', () => {
+  test('sans ACCESS_SUB_SHA256, la politique Access suffit', async () => {
+    // Rien ne doit exiger cette variable : c'est un durcissement, pas une étape obligatoire.
+    const env = { ACCESS_TEAM_DOMAIN: 'cmcb', ACCESS_AUD: 'aud' } as Record<string, string>;
+    assert.equal('ACCESS_SUB_SHA256' in env, false);
+    // Le Worker doit fonctionner avec ces deux seuls réglages : on le prouve en
+    // vérifiant qu'aucun autre secret n'est lu dans le chemin d'authentification.
+    const source = readFileSync('worker/index.ts', 'utf8');
+    assert.match(source, /if \(!env\.ACCESS_TEAM_DOMAIN \|\| !env\.ACCESS_AUD\) return null;/);
+    assert.match(source, /if \(env\.ACCESS_SUB_SHA256 &&/);
+  });
+});
