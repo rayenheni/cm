@@ -25,7 +25,11 @@ The database is created automatically at `data/cmcb.sqlite`, including the four 
 - CSRF tokens for authenticated writes; exact origin checks; JSON-only writes; login/contact/general rate limits; server-side Zod validation and size limits; no permissive CORS.
 - Public article reads; authenticated create/edit/delete of **all** articles, including the original seeded content. French/Arabic translations, draft/published states, immutable slugs and images via HTTPS link or authenticated upload (JPEG/PNG/WebP, 2 MiB maximum). Publishing requires both translations. Draft article content is not exposed through public article endpoints. Uploaded images are public to anyone with their random URL immediately, including images for drafts or canceled edits; do not upload confidential material, and check image metadata.
 - Persistent consultation requests with consent timestamp, language, normalized urgency, idempotency keys, honeypot and validation. Admin search, status filter, pagination, status updates and deletion. Success is shown only after the database commits.
-- Durable SMTP notification outbox: retries with exponential backoff, eight attempts, visible failure state and manual retry. Requests remain saved when SMTP is unavailable. Notification delivery is to the cabinet; visitors are not automatically emailed.
+- **Site images editable from the admin** (`Images du site`): home portrait, firm-page portrait, library illustration and monogram. Uploads go through the existing media pipeline (JPEG/PNG/WebP, 2 MiB, magic-number validation) and are served immediately; "Restore original" clears the override and returns to the file bundled at build time. Alt text is editable per image. Only those four identity slots are exposed — article and practice-area images keep their own editors.
+- **Tracking reference** per request (`CMCB-XXXX-XXXX`, unambiguous alphabet), public progress page at `/#/suivi` and `GET /api/reservations/track?code=...`. The public view exposes status, area, urgency and dates only — never the message, the name or the internal id — and the visitor e-mail is masked. Wrong guesses are rate limited.
+- **Visitor e-mail is optional.** When an address is supplied, an HTML+text receipt is queued; when it is not, the request is still tracked by its reference. The confirmation screen always shows the reference with copy and "track" actions.
+- Durable SMTP notification outbox with one row per message kind (`firm`, `visitor`, `reply`): retries with exponential backoff, eight attempts, visible per-message failure state and manual retry that never resends a delivered message. Requests remain saved when SMTP is unavailable. Templates live in `server/mail-templates.ts` (layout, FR/AR/EN receipt, firm notification, admin reply) and escape all visitor content.
+- Admin can reply to a visitor from the request panel; the reply is stored and queued, with a `Reply-To` pointing at the cabinet.
 - Consistent SQLite backup command, private runtime file permissions and ignored secrets/database/backup directories.
 - Frontend loading/error/retry states; no client-side appointment or article persistence. Language preference remains the only public localStorage use.
 
@@ -50,9 +54,29 @@ For an HTTPS embedded preview such as Arena, set `SESSION_COOKIE_SAMESITE=none` 
 
 The development server is not a production server. `npm run preview` runs the built production app and therefore needs production configuration. Restrict filesystem access to the service operator; application-layer authentication does not encrypt the SQLite file at rest. Use disk encryption and restricted backups for sensitive client information.
 
+### Split deployment: CDN for the SPA, this server for the API
+
+To keep the static site on a CDN (Cloudflare Pages, free and unlimited bandwidth) while
+keeping Express + SQLite + SMTP on a small VPS:
+
+```sh
+APP_ORIGIN=https://cmcbavocat.tn      # where the SPA is served
+API_ORIGINS=https://cmcbavocat.tn     # extra origins allowed to call this API
+SERVE_STATIC=false                    # expose /api and /media only
+TRUST_PROXY=1                         # behind one reverse proxy
+```
+
+Build the SPA with `VITE_API_BASE=https://api.cmcbavocat.tn` so the browser calls the API
+host directly; the API then answers CORS for the origins above. Keeping both names on the
+same registrable domain makes the session cookie first-party, so `SameSite=Strict` still
+works (use `none` only if the two live on unrelated domains). Uploaded `/media/` files are
+served with `Access-Control-Allow-Origin: *` so the CDN-hosted SPA can display them.
+Commands: `npm run build:pages` (SPA only) and `npm run build` (full app). Complete
+walkthrough: `deploy/cloudflare/GUIDE-CLOUDFLARE.md`.
+
 ### SMTP
 
-Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for implicit TLS, usually port 465), `SMTP_FROM`, `NOTIFICATION_EMAIL`, and, if required, `SMTP_USER`/`SMTP_PASS`. Restart after changes. Port 587 typically uses STARTTLS (`SMTP_SECURE=false`). Use a provider-authorized sender. Without SMTP, the admin clearly shows notifications as disabled; requests are still saved.
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE` (`true` for implicit TLS, usually port 465), `SMTP_FROM`, `NOTIFICATION_EMAIL`, and, if required, `SMTP_USER`/`SMTP_PASS`. For Gmail, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_SECURE=false`, and `SMTP_PASS` must be a 16-character **App Password** (2-Step Verification required) — never the account password. Gmail always rewrites the `From` header to the authenticated account, so `SMTP_FROM` must contain that Gmail address; use Google Workspace or a relay such as Brevo to send from `contact@your-domain`. Restart after changes. Port 587 typically uses STARTTLS (`SMTP_SECURE=false`). Use a provider-authorized sender. Without SMTP, the admin clearly shows notifications as disabled; requests are still saved.
 
 The queue runs inside the single app process. A crash after SMTP acceptance but before recording success can cause a duplicate notification on restart (at-least-once delivery). SMTP credentials and real delivery must be tested with your provider before launch; no credentials are included in this repository.
 
@@ -79,16 +103,20 @@ All paths are relative to `/api`. Browser requests use same-origin cookies, or t
 | POST | `/auth/login` | Email/password, rate limited |
 | POST | `/auth/logout` | Revokes current session |
 | POST | `/auth/password` | Authenticated; revokes all own sessions |
-| POST | `/reservations` | Public, consent required, `Idempotency-Key` UUID |
+| POST | `/reservations` | Public, consent required, `Idempotency-Key` UUID; returns `{ id, code }` |
+| GET | `/reservations/track?code=CMCB-XXXX-XXXX` | Public, rate limited; progress only |
+| GET | `/site-images` | Public; identity image URLs and alt texts |
+| PUT | `/admin/site-images/:key` | Admin; `{ url, alt }`, `url` empty restores the bundled default |
 | GET | `/admin/articles` | Admin |
 | POST | `/admin/articles` | Admin |
 | PUT/DELETE | `/admin/articles/:slug` | Admin |
 | GET | `/admin/reservations?page=1&limit=25&status=new&q=...` | Admin |
 | PATCH/DELETE | `/admin/reservations/:id` | Admin |
-| POST | `/admin/reservations/:id/retry` | Admin, retry failed/pending notification |
+| POST | `/admin/reservations/:id/retry` | Admin, retry a failed/pending receipt |
+| POST | `/admin/reservations/:id/reply` | Admin, queue a reply `{ message }` to the visitor |
 | GET | `/admin/system` | Admin, non-secret configuration status |
 
-Reservation body: `name`, `email`, optional `phone`, `domain`, `urgency` (`normal`, `48h`, `urgent`), `message` (15–5000 chars), `lang` (`fr`, `ar`), `consent: true`, `website: ""` (honeypot). Article contracts and validation are in `src/lib/api-types.ts` and `server/validation.ts`. Errors use `{ error: { code, message, fields? } }`.
+Reservation body: `name`, `email` (optional but validated when present), optional `phone`, `domain`, `urgency` (`normal`, `48h`, `urgent`), `message` (15–5000 chars), `lang` (`fr`, `ar`), `consent: true`, `website: ""` (honeypot). Article contracts and validation are in `src/lib/api-types.ts` and `server/validation.ts`. Errors use `{ error: { code, message, fields? } }`.
 
 ## Checks
 
@@ -111,4 +139,6 @@ Tests cover authentication, CSRF/origin protection, rate limiting, bilingual pub
 - Rate limits are process-local and reset on restart. SQLite and this outbox require one app instance. For horizontal scaling, migrate to shared database/session/rate-limit stores and a distributed job queue.
 - The site uses hash routes; article crawling/SEO and per-article social previews are limited. External images/fonts/map require third-party network access.
 - Old browser-only articles/requests are not automatically uploaded: browser storage is not a shared source of truth. Export/obtain any valuable old records from the original browser and import them through an authenticated, validated migration before discarding that browser profile.
+- Tracking is protected by the reference's entropy (~6.6e11 combinations) and a strict rate limit, not by a password: anyone holding a reference can see that request's status, area, urgency and dates. Treat a shared reference as needed. The public view never returns the message or the visitor's name.
+- Tracking is protected by the reference's entropy (~6.6e11 combinations) and a strict rate limit, not by a password: anyone holding a reference can see that request's status, area, urgency and dates. The public view never returns the message or the visitor's name.
 - No calendar availability, payment, client portal, file uploads, MFA, or automated data-retention scheduler is included.

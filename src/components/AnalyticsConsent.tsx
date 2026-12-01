@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLang } from '@/i18n';
+import { API_BASE } from '@/lib/api';
 import { Link } from '@/router';
 
 const CHOICE = 'cmcb-analytics-choice';
@@ -18,7 +19,7 @@ export function trackArticle(articleId: string) {
       token = {id: Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,'0')).join(''), created: Date.now()};
       localStorage.setItem(TOKEN, JSON.stringify(token));
     }
-    void fetch('/api/analytics/article', {method:'POST', credentials:'omit', headers:{'Content-Type':'application/json'}, body:JSON.stringify({articleId,visitor:token.id}), keepalive:true}).catch(()=>{});
+    void fetch(`${API_BASE}/api/analytics/article`, {method:'POST', credentials:'omit', headers:{'Content-Type':'application/json'}, body:JSON.stringify({articleId,visitor:token.id}), keepalive:true}).catch(()=>{});
   } catch { /* analytics must never interfere with reading */ }
 }
 export function useArticleAnalytics(articleId: string | undefined) {

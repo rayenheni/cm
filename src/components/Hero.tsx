@@ -3,7 +3,7 @@ import { cn } from "@/utils/cn";
 import { useCabinet, useLang, useT } from "@/i18n";
 import { Link } from "@/router";
 import { ArrowRight } from "./Icons";
-import heroPortrait from "@/assets/portrait-accueil-v2.webp";
+import { useSiteImages } from "./SiteImages";
 
 const DURATION = 6000;
 
@@ -33,6 +33,7 @@ export function Hero() {
   const t = useT();
   const { lang } = useLang();
   const cabinet = useCabinet();
+  const siteImages = useSiteImages();
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState<number | null>(null);
   const [paused, setPaused] = useState(false);
@@ -91,8 +92,8 @@ export function Hero() {
             {/* Photo plein cadre */}
             <div className="absolute inset-0 overflow-hidden">
               <img
-                src={heroPortrait}
-                alt={t.hero.portraitAlt}
+                src={siteImages.url("portraitHome")}
+                alt={siteImages.alt("portraitHome", t.hero.portraitAlt)}
                 width={1536}
                 height={1664}
                 decoding="async"

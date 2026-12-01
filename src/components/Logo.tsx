@@ -1,14 +1,15 @@
 import { useId } from "react";
 import { cn } from "@/utils/cn";
 import { useLang, useT } from "@/i18n";
-import monogram from "@/assets/cmcb-monogram.png";
+import { useSiteImages } from "./SiteImages";
 
 /** Monogramme extrait du logo fourni par le cabinet. */
 export function Monogram({ className }: { className?: string }) {
+  const siteImages = useSiteImages();
   return (
     <img
-      src={monogram}
-      alt="Monogramme CMCB"
+      src={siteImages.url("monogram")}
+      alt={siteImages.alt("monogram", "Monogramme CMCB")}
       width={290}
       height={290}
       className={className}

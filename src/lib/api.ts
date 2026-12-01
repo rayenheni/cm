@@ -2,6 +2,15 @@ import type { ApiErrorBody } from './api-types';
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code: string, public fields?: Record<string, string>) { super(message); }
 }
+/**
+ * Set at build time for split deployments (SPA on a CDN, API on api.<domain>).
+ * Empty means same origin: the Express server, Vite dev and Netlify all use that.
+ */
+export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
+/** Absolute URL for an uploaded file (/media/…) served by the API host. */
+export function mediaUrl(path: string): string {
+  return path.startsWith('/media/') ? `${API_BASE}${path}` : path;
+}
 let csrfToken: string | null = null;
 let sessionToken: string | null = null;
 export function setSessionToken(token: string | null): void { sessionToken = token; }
@@ -12,8 +21,9 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   const method = options.method ?? 'GET';
   let response: Response;
   try {
-    response = await fetch(`/api${path}`, {
-      method, credentials: 'same-origin', cache: 'no-store', signal: options.signal,
+    response = await fetch(`${API_BASE}/api${path}`, {
+      // Split deployment: session cookies are cross-site but first-party to the API host.
+      method, credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store', signal: options.signal,
       headers: { ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, 'X-CMCB-Session': sessionToken } : {}), ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}), ...options.headers },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });

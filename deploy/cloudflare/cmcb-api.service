@@ -1,0 +1,34 @@
+[Unit]
+Description=CMCB API (cabinet Chaima Bhiri) — Express + SQLite + SMTP Gmail
+Documentation=https://cmcbavocat.tn
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cmcb
+Group=cmcb
+WorkingDirectory=/opt/cmcb
+# SERVE_STATIC=false : cette machine ne sert QUE l'API et les /media.
+# La SPA est hébergée sur Cloudflare Pages.
+EnvironmentFile=/opt/cmcb/.env
+Environment=NODE_ENV=production
+Environment=SERVE_STATIC=false
+ExecStart=/usr/bin/node build/server/index.js
+Restart=always
+RestartSec=3
+
+# Durcissement simple
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/cmcb/data
+
+# Journaux : journalctl -u cmcb-api -f
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cmcb-api
+
+[Install]
+WantedBy=multi-user.target

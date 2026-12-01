@@ -12,7 +12,7 @@ import { hashPassword } from '../server/password.js';
 import { NotificationWorker, type Mailer } from '../server/mail.js';
 import type { ArticleInput, ReservationInput } from '../src/lib/api-types.js';
 const origin = 'http://localhost:5173';
-const config = { port: 5173, production: false, databasePath: ':memory:', trustProxy: 0, appOrigin: origin, allowPreviewBearer: false, sessionCookie: { secure: false, sameSite: 'strict' as const, partitioned: false } };
+const config = { port: 5173, production: false, databasePath: ':memory:', trustProxy: 0, appOrigin: origin, apiOrigins: [], serveStatic: true, allowPreviewBearer: false, sessionCookie: { secure: false, sameSite: 'strict' as const, partitioned: false } };
 let db: DatabaseSync;
 let app: ReturnType<typeof createApp>;
 let cookie = '';
@@ -157,22 +157,23 @@ test('file-backed data survives closing and reopening the database', () => {
     second.close();
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
-function createReservationForTest(database: DatabaseSync) {
-  const now = new Date().toISOString();
-  database.prepare('INSERT INTO reservations VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(randomUUID(), randomUUID(), 'hash', now, now, now, 'new', reservation.name, reservation.email, reservation.phone, reservation.domain, reservation.urgency, reservation.message, 'fr');
-  database.prepare("INSERT INTO outbox (reservation_id,status) SELECT id,'disabled' FROM reservations").run();
+function createReservationForTest(database: DatabaseSync, email = reservation.email) {
+  const now = new Date().toISOString(), id = randomUUID();
+  database.prepare('INSERT INTO reservations (id,idempotency_key,payload_hash,created_at,updated_at,consent_at,status,name,email,phone,domain,urgency,message,lang) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)').run(id, randomUUID(), 'hash', now, now, now, 'new', reservation.name, email, reservation.phone, reservation.domain, reservation.urgency, reservation.message, 'fr');
+  database.prepare("INSERT INTO outbox (reservation_id,kind,status) VALUES (?,'firm','disabled')").run(id);
+  if (email) database.prepare("INSERT INTO outbox (reservation_id,kind,status) VALUES (?,'visitor','disabled')").run(id);
 }
 test('notification outbox retries failures and records successful delivery', async () => {
   const local = openDatabase(':memory:');
   try {
     createReservationForTest(local);
-    local.prepare("UPDATE outbox SET status='pending'").run();
+    local.prepare("UPDATE outbox SET status='pending' WHERE kind='firm'").run();
     let attempts = 0;
-    const mailer: Mailer = { async send() { attempts++; if (attempts === 1) throw new Error('SMTP offline'); } };
+    const mailer: Mailer = { async send(_r, kind) { attempts++; assert.equal(kind, 'firm'); assert.equal(getReservations(local)[0].notification.status, 'sending'); if (attempts === 1) throw new Error('SMTP offline'); } };
     const worker = new NotificationWorker(local, mailer);
     await worker.tick();
     assert.equal(getReservations(local)[0].notification.status, 'pending');
-    local.prepare('UPDATE outbox SET next_attempt_at=0').run();
+    local.prepare("UPDATE outbox SET next_attempt_at=0 WHERE kind='firm'").run();
     await worker.tick();
     assert.equal(getReservations(local)[0].notification.status, 'sent');
     await worker.tick(); assert.equal(attempts, 2);

@@ -6,6 +6,10 @@ export interface Config {
   databasePath: string;
   mediaPath?: string;
   appOrigin?: string;
+  /** Extra origins allowed for cross-origin writes (SPA on Cloudflare Pages calling api.<domain>). */
+  apiOrigins: string[];
+  /** False when a CDN serves the built SPA and Express should expose the API only. */
+  serveStatic: boolean;
   trustProxy: number;
   sessionCookie: { secure: boolean; sameSite: 'strict' | 'none'; partitioned: boolean };
   allowPreviewBearer: boolean;
@@ -28,6 +32,13 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appOrigin = url.origin;
   }
   if (production && (!appOrigin || !appOrigin.startsWith('https://'))) throw new Error('Set APP_ORIGIN to your public HTTPS origin before starting production.');
+  // The SPA may live on another origin (Cloudflare Pages) while the API stays here.
+  const apiOrigins = (env.API_ORIGINS ?? '').split(',').map(value => value.trim()).filter(Boolean).map(value => {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.origin !== value.replace(/\/$/, '')) throw new Error('API_ORIGINS must be comma-separated HTTPS origins without a path.');
+    return url.origin;
+  });
+  const serveStatic = env.SERVE_STATIC !== 'false';
   const trustProxy = Number(env.TRUST_PROXY ?? 0);
   if (!Number.isInteger(trustProxy) || trustProxy < 0) throw new Error('TRUST_PROXY must be a non-negative proxy hop count.');
   let smtp: Config['smtp'];
@@ -38,7 +49,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if ((env.SMTP_USER && !env.SMTP_PASS) || (!env.SMTP_USER && env.SMTP_PASS)) throw new Error('Set both SMTP_USER and SMTP_PASS, or neither.');
     smtp = { host: env.SMTP_HOST, port: smtpPort, secure: env.SMTP_SECURE === 'true', user: env.SMTP_USER ?? '', pass: env.SMTP_PASS ?? '', from: env.SMTP_FROM, to: env.NOTIFICATION_EMAIL };
   }
-  return { port, production, databasePath: path.resolve(env.DATABASE_PATH ?? 'data/cmcb.sqlite'), mediaPath: path.resolve(env.MEDIA_PATH ?? 'data/media'), appOrigin, trustProxy, sessionCookie, allowPreviewBearer, smtp };
+  return { port, production, databasePath: path.resolve(env.DATABASE_PATH ?? 'data/cmcb.sqlite'), mediaPath: path.resolve(env.MEDIA_PATH ?? 'data/media'), appOrigin, apiOrigins, serveStatic, trustProxy, sessionCookie, allowPreviewBearer, smtp };
 }
 export function loadLocalEnv(): void {
   try { process.loadEnvFile(); } catch (error) {

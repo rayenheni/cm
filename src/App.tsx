@@ -14,9 +14,11 @@ import { ArticlesPage } from "@/pages/ArticlesPage";
 import { ArticleDetailPage } from "@/pages/ArticleDetailPage";
 import { FaqPage } from "@/pages/FaqPage";
 import { ContactPage } from "@/pages/ContactPage";
+import { TrackingPage } from "@/pages/TrackingPage";
 import { LegalPage } from "@/pages/LegalPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { AdminPage } from "@/pages/AdminPage";
+import { SiteImagesProvider } from "@/components/SiteImages";
 
 function resolve(route: Route): ReactNode {
   const [first, second, ...rest] = route.segments;
@@ -34,6 +36,8 @@ function resolve(route: Route): ReactNode {
       return second ? <NotFoundPage /> : <FaqPage />;
     case "contact":
       return second ? <NotFoundPage /> : <ContactPage />;
+    case "suivi":
+      return second ? <NotFoundPage /> : <TrackingPage />;
     case "admin":
       return <AdminPage />;
     case "mentions-legales":
@@ -87,6 +91,14 @@ function FloatingActions() {
 }
 
 export default function App() {
+  return (
+    <SiteImagesProvider>
+      <Routes />
+    </SiteImagesProvider>
+  );
+}
+
+function Routes() {
   const route = useHashRoute();
   const t = useT();
   const pageKey = route.segments.join("/");
