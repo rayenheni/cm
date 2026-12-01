@@ -52,5 +52,12 @@ export type SiteImageKey = 'portraitHome' | 'portraitCabinet' | 'heroLibrary' | 
 export interface SiteImage { key: SiteImageKey; url: string; alt: string; updatedAt: string | null }
 export type SiteImageMap = Record<SiteImageKey, SiteImage>;
 export interface AdminUser { id: number; email: string }
-export interface AuthState { authenticated: boolean; user: AdminUser | null; csrfToken: string | null; sessionToken?: string }
+export interface AuthState {
+  authenticated: boolean;
+  user: AdminUser | null;
+  csrfToken: string | null;
+  sessionToken?: string;
+  /** `access` = identité déléguée à Cloudflare Access (Worker) : pas de mot de passe. */
+  mode?: 'password' | 'access';
+}
 export interface ApiErrorBody { error: { code: string; message: string; fields?: Record<string, string> } }

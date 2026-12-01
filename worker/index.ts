@@ -141,6 +141,14 @@ async function requireIdentity(request: Request, env: Env): Promise<AccessIdenti
   return identity;
 }
 
+/** 401 enrichi du mode `access` : le client affiche l'écran Cloudflare, pas un mot de passe. */
+function unauthenticated(): Response {
+  return json({
+    error: { code: 'UNAUTHENTICATED', message: 'Connexion requise.' },
+    authenticated: false, user: null, csrfToken: null, mode: 'access',
+  }, 401);
+}
+
 /* ------------------------------------------------------------------- D1 ----- */
 
 const notFound = (what: string) => new HttpError(404, 'NOT_FOUND', `${what} introuvable.`);
@@ -364,9 +372,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   const articleOne = /^\/api\/articles\/([\w-]+)$/.exec(path);
   if (articleOne && method === 'GET') {
-    const article = (await getArticles(env, true)).find(a => a.id === articleOne[1]);
+    const lang = (url.searchParams.get('lang') ?? 'fr') as 'fr' | 'ar' | 'en';
+    if (!['fr', 'ar', 'en'].includes(lang)) throw new HttpError(400, 'INVALID_LANG', 'Langue inconnue.');
+    // Comme Express : 404 si l'article n'existe pas OU n'a pas cette traduction.
+    const article = (await getArticles(env, true)).find(a => a.id === articleOne[1] && a.translations[lang]);
     if (!article) throw notFound('Article');
-    return json({ article }, 200, cors);
+    return json({ article: localized(article, lang) }, 200, cors);
   }
   if (path === '/api/site-images' && method === 'GET') {
     return json({ images: await getSiteImages(env) }, 200, cors);
@@ -425,11 +436,17 @@ async function handle(request: Request, env: Env): Promise<Response> {
   /* -------------------------------- admin -------------------------------- */
   if (path.startsWith('/api/admin') || path.startsWith('/api/auth')) {
     // Cloudflare Access a déjà authentifié ; on vérifie le JWT pour l'autorisation.
-    const identity = await requireIdentity(request, env);
+    let identity: AccessIdentity;
+    try { identity = await requireIdentity(request, env); }
+    catch (error) {
+      if (error instanceof HttpError && error.status === 401) return unauthenticated();
+      throw error;
+    }
     const who: AdminUser = { id: 1, email: identity.email ?? 'admin' };
 
     if (path === '/api/auth/session' && method === 'GET') {
-      return json({ authenticated: true, user: who, csrfToken: null }, 200, cors);
+      // `mode: 'access'` évite d'afficher un formulaire de mot de passe qui n'existe pas.
+      return json({ authenticated: true, user: who, csrfToken: null, mode: 'access' }, 200, cors);
     }
     if (path === '/api/auth/logout' && method === 'POST') {
       // La session est un cookie Access : la suppression passe par l'écran Cloudflare.
@@ -497,6 +514,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
       if (method === 'DELETE') {
         const result = await env.DB.prepare('DELETE FROM articles WHERE id=?').bind(id).run();
         if (!result.meta.changes) throw notFound('Article');
+        // Pas d'e-mail ni de fichier à nettoyer : D1 supprime les traductions en cascade.
         return json({ ok: true }, 200, cors);
       }
     }

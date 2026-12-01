@@ -85,6 +85,18 @@ describe('lecture publique', () => {
     assert.equal(ar.articles.length, 0);
   });
 
+  test('le détail d’un article est localisé côté serveur (comme Express)', async () => {
+    const res = await api(`/api/articles/test-article?lang=fr`);
+    const data = await res.json() as { article: { title: string; date: string; sections: unknown } };
+    assert.equal(res.status, 200);
+    assert.equal(data.article.title, 'Titre');
+    assert.match(data.article.date, /2026/);
+    assert.equal(Array.isArray(data.article.sections), true);
+    // Sans traduction arabe, le détail répond 404 plutôt que de renvoyer l'article brut.
+    assert.equal((await api('/api/articles/test-article?lang=ar')).status, 404);
+    assert.equal((await api('/api/articles/test-article?lang=de')).status, 400);
+  });
+
   test('une écriture sans Origin autorisée est refusée', async () => {
     const res = await mf.dispatchFetch('https://api.cmcbavocat.tn/api/reservations', {
       method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' }, body: '{}',
@@ -253,6 +265,29 @@ describe('articles en écriture', () => {
 });
 
 describe('authentification par Cloudflare Access', () => {
+  test('la session annonce le mode Access (pas de mot de passe côté client)', async () => {
+    const res = await api('/api/auth/session');
+    const data = await res.json() as { authenticated: boolean; mode?: string; csrfToken: unknown };
+    assert.equal(res.status, 200);
+    assert.equal(data.authenticated, true);
+    assert.equal(data.mode, 'access');
+    assert.equal(data.csrfToken, null);
+  });
+
+  test('un refus Access répond 401 en annonçant le mode access', async () => {
+    const strict = new Miniflare({
+      modules: true, script, compatibilityDate: '2026-08-06',
+      d1Databases: ['DB'], r2Buckets: ['MEDIA'],
+      bindings: { ALLOWED_ORIGINS: SITE, ACCESS_TEAM_DOMAIN: 'cmcb', ACCESS_AUD: 'aud', ACCESS_SUB_SHA256: 'x' },
+    });
+    const res = await strict.dispatchFetch('https://api.cmcbavocat.tn/api/admin/dashboard', { headers: { Origin: SITE } });
+    const body = await res.json() as { mode?: string; error: { code: string } };
+    assert.equal(res.status, 401);
+    assert.equal(body.mode, 'access');
+    assert.equal(body.error.code, 'UNAUTHENTICATED');
+    await strict.dispose();
+  });
+
   test('sans jeton Access, l’admin est inaccessible', async () => {
     const strict = new Miniflare({
       modules: true, script, compatibilityDate: '2026-08-06',
