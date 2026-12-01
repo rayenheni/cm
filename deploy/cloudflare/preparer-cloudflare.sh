@@ -15,13 +15,17 @@ warn() { printf '  \033[33m!/\033[0m %s\n' "$1"; }
 die()  { printf '\n\033[31mERREUR: %s\033[0m\n' "$1"; exit 1; }
 
 step "1/5 Vérifications"
-command -v npx >/dev/null || die "npx introuvable : installe Node.js 22."
-NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
-[ "$NODE_MAJOR" -ge 22 ] || die "Node.js 22+ requis (actuel : $(node -v))."
-ok "Node $(node -v)"
+# Sous Git Bash (Windows), les binaires Node sont des .exe/.cmd : on cherche les deux.
+NODE_BIN=$(command -v node || command -v node.exe || true)
+NPX_BIN=$(command -v npx || command -v npx.cmd || true)
+[ -n "$NPX_BIN" ] || die "npx introuvable. Sur Windows, utilise plutôt : deploy\\cloudflare\\preparer-cloudflare.cmd"
+[ -n "$NODE_BIN" ] || die "node introuvable dans ce terminal. Sur Windows, ouvre cmd.exe (pas Git Bash) et lance : deploy\\cloudflare\\preparer-cloudflare.cmd"
+NODE_MAJOR=$("$NODE_BIN" -p 'process.versions.node.split(".")[0]')
+[ "$NODE_MAJOR" -ge 22 ] || die "Node.js 22+ requis (actuel : $("$NODE_BIN" -v))."
+ok "Node $("$NODE_BIN" -v)"
 [ -f wrangler.toml ] || die "wrangler.toml introuvable : lance ce script depuis le dépôt."
 # `wrangler whoami` sort avec le code 0 même sans session : on inspecte sa sortie.
-WHOAMI=$(npx wrangler whoami 2>&1 || true)
+WHOAMI=$("$NPX_BIN" wrangler whoami 2>&1 || true)
 if printf '%s' "$WHOAMI" | grep -qi "not authenticated"; then
   warn "Non connecté à Cloudflare."
   echo "     Lance d'abord :  npx wrangler login"
@@ -33,41 +37,36 @@ ok "Session Cloudflare active"
 step "2/5 Base D1"
 if grep -q "REMPLACER_PAR_L_ID_RENVOYE_PAR_D1_CREATE" wrangler.toml; then
   echo "  Création de la base « cmcb »…"
-  OUT=$(npx wrangler d1 create cmcb 2>&1 || true)
+  OUT=$("$NPX_BIN" wrangler d1 create cmcb 2>&1 || true)
   echo "$OUT" | grep -E "database_id|already exists" || true
   DB_ID=$(echo "$OUT" | grep -oE '"database_id" *= *"[^"]+"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
   if [ -z "$DB_ID" ]; then
     # La base existe peut-être déjà : on la retrouve dans la liste.
-    DB_ID=$(npx wrangler d1 list --json 2>/dev/null | tr ',' '\n' | grep -A0 -B0 'uuid' | head -1 | grep -oE '[0-9a-f-]{36}' || true)
+    DB_ID=$("$NPX_BIN" wrangler d1 list --json 2>/dev/null | tr ',' '\n' | grep -A0 -B0 'uuid' | head -1 | grep -oE '[0-9a-f-]{36}' || true)
   fi
   [ -n "$DB_ID" ] || die "database_id introuvable. Crée la base à la main : npx wrangler d1 create cmcb"
-  # Remplacement portable (GNU sed et BSD sed).
-  python3 - "$DB_ID" <<'PY'
-import sys, pathlib
-db_id = sys.argv[1]
-p = pathlib.Path('wrangler.toml')
-s = p.read_text().replace('REMPLACER_PAR_L_ID_RENVOYE_PAR_D1_CREATE', db_id)
-p.write_text(s)
-print(f"  database_id écrit : {db_id}")
-PY
+  # Remplacement sans dépendance (GNU sed, BSD sed et Git Bash).
+  sed -i.bak "s/REMPLACER_PAR_L_ID_RENVOYE_PAR_D1_CREATE/$DB_ID/" wrangler.toml && rm -f wrangler.toml.bak
+  grep -q "$DB_ID" wrangler.toml || die "Impossible d'écrire le database_id dans wrangler.toml"
+  echo "  database_id écrit : $DB_ID"
   ok "D1 prête"
 else
   ok "database_id déjà renseigné"
 fi
 
 step "3/5 Stockage R2"
-if npx wrangler r2 bucket list 2>/dev/null | grep -q "cmcb-media"; then
+if "$NPX_BIN" r2 bucket list 2>/dev/null || "$NPX_BIN" wrangler r2 bucket list 2>/dev/null | grep -q "cmcb-media"; then
   ok "Bucket cmcb-media déjà présent"
 else
-  npx wrangler r2 bucket create cmcb-media >/dev/null && ok "Bucket cmcb-media créé"
+  "$NPX_BIN" wrangler r2 bucket create cmcb-media >/dev/null && ok "Bucket cmcb-media créé"
 fi
 
 step "4/5 Schéma et articles"
-npx wrangler d1 execute cmcb --remote --file=worker/schema.sql --yes >/dev/null
+"$NPX_BIN" wrangler d1 execute cmcb --remote --file=worker/schema.sql --yes >/dev/null
 ok "Tables créées (sans outbox ni tables d'authentification)"
 npm run seed:d1 >/dev/null 2>&1 && ok "Articles de départ importés"
 
-COUNT=$(npx wrangler d1 execute cmcb --remote --json --command="SELECT COUNT(*) AS n FROM articles" 2>/dev/null \
+COUNT=$("$NPX_BIN" wrangler d1 execute cmcb --remote --json --command="SELECT COUNT(*) AS n FROM articles" 2>/dev/null \
   | grep -oE '"n": *[0-9]+' | grep -oE '[0-9]+' | head -1 || echo "?")
 ok "Articles en base : $COUNT"
 
