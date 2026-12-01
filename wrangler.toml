@@ -30,10 +30,15 @@ bucket_name = "cmcb-media"
 [vars]
 # Origines autorisées à écrire (la SPA). Séparées par des virgules.
 ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.pages.dev"
-# Renseignés après la création de l'application Access (voir GUIDE-CLOUDFLARE-FREE.md).
-# ACCESS_TEAM_DOMAIN = "cmcb"
-# ACCESS_AUD         = "..."
-# ACCESS_SUB_SHA256  = "..."   # npx wrangler secret put ACCESS_SUB_SHA256
+# Renseignés après la création de l'application Access.
+# Il suffit de DEUX valeurs (secrets) pour que l'admin s'ouvre :
+#   npx wrangler secret put ACCESS_TEAM_DOMAIN     # ex. "cmcb"
+#   npx wrangler secret put ACCESS_ALLOWED_EMAIL   # l'adresse autorisée
+# ACCESS_AUD reste possible (plus strict) mais n'est plus obligatoire.
+# ACCESS_TEAM_DOMAIN   = "cmcb"
+# ACCESS_ALLOWED_EMAIL = "maitrechaimabhiri@gmail.com"
+# ACCESS_AUD           = "64 caracteres hexadecimaux"
+# ACCESS_SUB_SHA256    = "..."  # durcissement facultatif
 
 # Domaine de l'API.
 # LAISSÉ VOLONTAIREMENT COMMENTÉ : un domaine personnalisé exige que la zone soit
