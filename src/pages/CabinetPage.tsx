@@ -2,7 +2,7 @@ import { IMAGES } from "@/data/content";
 import { Link, useDocumentTitle } from "@/router";
 import { useAudiences, useCabinet, useLang, useT, useValues } from "@/i18n";
 import { Reveal } from "@/components/Reveal";
-import heroPortrait from "@/assets/portrait-cabinet.webp";
+import { useSiteImages } from "@/components/SiteImages";
 import { CtaBand, MethodSection, PageHeader, SectionHeading } from "@/components/Blocks";
 import { ArrowRight, Check, Compass, Handshake, ICON_MAP, LinkedIn, MapPin, Quote, Shield } from "@/components/Icons";
 
@@ -12,6 +12,7 @@ export function CabinetPage() {
   const t = useT();
   const { lang } = useLang();
   const cabinet = useCabinet();
+  const siteImages = useSiteImages();
   const values = useValues();
   const audiences = useAudiences();
   useDocumentTitle(t.cabinet.docTitle);
@@ -35,8 +36,8 @@ export function CabinetPage() {
               <div className="absolute -right-4 -bottom-4 h-28 w-28 border-r-2 border-b-2 border-gold-500/70 rtl:right-auto rtl:-left-4 rtl:border-l-2 rtl:border-r-0" aria-hidden="true" />
               <div className="relative aspect-[4/5] w-full overflow-hidden rounded-lg border border-sand-300 shadow-soft">
                 <img
-                  src={heroPortrait}
-                  alt={t.cabinet.portraitAlt}
+                  src={siteImages.url("portraitCabinet")}
+                  alt={siteImages.alt("portraitCabinet", t.cabinet.portraitAlt)}
                   width={928}
                   height={1152}
                   className="h-full w-full object-cover object-center"

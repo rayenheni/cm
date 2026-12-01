@@ -1,0 +1,10 @@
+# Cloudflare Pages lit ce fichier dans le dossier publié (dist/).
+# Routes de l'API : elles vivent sur api.<domaine> (hôte Node séparé).
+# Cloudflare Pages ne sait PAS proxyfier vers un domaine externe (seulement
+# des réécritures relatives sur le même site) — d'où l'appel cross-origin + CORS.
+/installation.html /installation.html 200
+
+# Ancienne URL de préparation Netlify, conservée pour les liens déjà partagés.
+/setup /installation.html 302
+
+/* /index.html 200

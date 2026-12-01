@@ -5,6 +5,7 @@ import { useCabinet, useCommitments, useSteps, useT } from "@/i18n";
 import { Link } from "@/router";
 import { Reveal } from "./Reveal";
 import { ArrowRight, ChevronRight, Clock, ICON_MAP, Phone, Plus, WhatsApp } from "./Icons";
+import { mediaUrl } from '@/lib/api';
 
 /* ─────────────── En-tête des pages intérieures ─────────────── */
 interface Crumb {
@@ -125,7 +126,7 @@ export function ArticleCard({ article, index = 0, featured = false }: { article:
       >
         <span className={cn("relative block shrink-0 overflow-hidden", featured ? "h-60 lg:h-auto lg:w-[52%]" : "h-48")}>
           <img
-            src={article.image}
+            src={mediaUrl(article.image)}
             alt={article.imageAlt}
             loading="lazy"
             className="h-full w-full object-cover transition-opacity duration-300 group-hover:opacity-95"

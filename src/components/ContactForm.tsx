@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { cn } from "@/utils/cn";
 import { useCabinet, useExpertises, useLang, useT, type Strings } from "@/i18n";
-import { Check, ChevronDown, Mail, Send, WhatsApp } from "./Icons";
+import { Check, ChevronDown, Copy, Mail, Search, Send, WhatsApp } from "./Icons";
 import { api, errorMessage } from "@/lib/api";
 import type { Urgency } from "@/lib/api-types";
 
@@ -20,7 +20,7 @@ type Errors = Partial<Record<keyof FormState, string>>;
 function validate(form: FormState, t: Strings): Errors {
   const errors: Errors = {};
   if (form.name.trim().length < 2) errors.name = t.form.errName;
-  if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = t.form.errEmail;
+  if (form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim())) errors.email = t.form.errEmail;
   if (form.phone.trim() && !/^[+\d][\d\s.\-()]{7,}$/.test(form.phone.trim())) errors.phone = t.form.errPhone;
   if (!form.domain) errors.domain = t.form.errDomain;
   if (form.message.trim().length < 15) errors.message = t.form.errMessage;
@@ -38,6 +38,8 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
   const [form, setForm] = useState<FormState>({ name: "", email: "", phone: "", domain: presetDomain, urgency: t.form.urgencies[0], message: "", consent: false });
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "ready">("idle");
+  const [reference, setReference] = useState("");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (presetDomain) setForm((f) => ({ ...f, domain: presetDomain }));
@@ -65,10 +67,11 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
     if (status === "sending") return;
     setStatus("sending"); setSubmitError("");
     try {
-      await api<{ id: string; persisted: boolean }>("/reservations", {
+      const created = await api<{ id: string; code: string; persisted: boolean }>("/reservations", {
         method: "POST", headers: { "Idempotency-Key": submissionKey.current },
         body: { ...form, lang, urgency: (["normal", "48h", "urgent"] as Urgency[])[t.form.urgencies.indexOf(form.urgency)] ?? "normal", website: "" },
       });
+      setReference(created.code);
       setStatus("ready");
     } catch (error) { setSubmitError(lang === "en" ? "Your request could not be sent. Please check your connection and try again." : errorMessage(error)); setStatus("idle"); }
   };
@@ -87,6 +90,21 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
         <p className="mt-2 text-[15px] leading-relaxed text-ink-600">
           {t.form.readyTextA} <strong className="font-medium text-ink-900">{t.form.readyTextB}</strong>.
         </p>
+        {reference && (
+          <div className="mt-6 rounded-lg border border-dashed border-gold-500/60 bg-[#fdf8ec] p-5 text-center">
+            <p className="text-[11px] font-medium tracking-[0.18em] text-ink-400 uppercase">{t.form.referenceLabel}</p>
+            <p className="mt-1 font-mono text-2xl font-semibold tracking-[0.14em] text-wine-800" dir="ltr">{reference}</p>
+            <p className="mt-2 text-xs leading-relaxed text-ink-600">{form.email ? t.form.referenceEmail : t.form.referenceNoEmail}</p>
+            <div className="mt-4 flex flex-col justify-center gap-2 sm:flex-row">
+              <button type="button" className="btn-outline px-4! py-2!" onClick={async () => { try { await navigator.clipboard.writeText(reference); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* clipboard unavailable */ } }}>
+                <Copy className="h-4 w-4" /> {copied ? t.form.referenceCopied : t.form.referenceCopy}
+              </button>
+              <a className="btn-outline px-4! py-2!" href={`#/suivi?ref=${encodeURIComponent(reference)}`}>
+                <Search className="h-4 w-4" /> {t.form.referenceTrack}
+              </a>
+            </div>
+          </div>
+        )}
         <dl className="mt-6 space-y-1.5 rounded-lg border border-sand-300 bg-cream-100/70 p-5 text-sm leading-relaxed text-ink-600">
           <div><dt className="inline font-medium text-ink-900">{t.form.readyName}</dt><dd className="inline">{form.name}</dd></div>
           <div><dt className="inline font-medium text-ink-900">{t.form.readyDomain}</dt><dd className="inline">{form.domain}</dd></div>
@@ -135,8 +153,8 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
 
       <div className="mt-5">
         <label htmlFor="c-email" className="field-label">{t.form.email}</label>
-        <input id="c-email" type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder={t.form.emailPh} className={cn("field", errors.email && "field-error")} aria-invalid={!!errors.email} />
-        {errors.email && <p className="mt-1.5 text-xs text-danger">{errors.email}</p>}
+        <input id="c-email" type="email" autoComplete="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder={t.form.emailPh} className={cn("field", errors.email && "field-error")} aria-invalid={!!errors.email} aria-describedby="c-email-help" />
+        {errors.email ? <p className="mt-1.5 text-xs text-danger">{errors.email}</p> : <p id="c-email-help" className="mt-1.5 text-xs text-ink-400">{t.form.emailHelp}</p>}
       </div>
 
       <div className="mt-5">

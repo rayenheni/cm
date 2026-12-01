@@ -19,11 +19,15 @@ export function AdminAuth({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [accessMode, setAccessMode] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     api<AuthState>('/auth/session', { signal: controller.signal }).then(state => {
       setCsrfToken(state.csrfToken); setAuthed(state.authenticated);
+      // Déploiement Cloudflare : Cloudflare Access a déjà authentifié, il n'y a pas
+      // de mot de passe applicatif. On n'affiche donc jamais le formulaire.
+      setAccessMode(state.mode === 'access');
     }).catch(err => { if (!controller.signal.aborted) setError(adminError(err)); })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     const expired = () => { setAuthed(false); clearSession(); setError(a("Votre session a expiré. Reconnectez-vous.", "Your session has expired. Please sign in again.")); };
@@ -56,6 +60,28 @@ export function AdminAuth({ children }: { children: ReactNode }) {
 
   if (checking) return <div className="flex min-h-screen items-center justify-center bg-[#f6f3ec] text-ink-600" role="status">{a("Vérification de la session…", "Checking your session…")}</div>;
   if (authed) return <>{children}</>;
+  if (accessMode) {
+    // Access a livré un jeton mais le Worker l'a refusé (souvent : AUD ou empreinte `sub`
+    // différente). On ne propose pas de mot de passe : il n'en existe aucun.
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#f6f3ec] px-4 py-12">
+        <div className="w-full max-w-sm rounded-xl border border-sand-300 bg-white p-8 text-center shadow-soft">
+          <Monogram className="mx-auto mb-5 h-16 w-16 rounded-md shadow-tile" />
+          <h1 className="font-serif text-3xl font-semibold text-wine-800">{a("Espace Admin", "Admin area")}</h1>
+          <p className="mt-4 text-sm leading-relaxed text-ink-600" role="alert">
+            {error || a("Cette session n’est pas autorisée à accéder à l’administration.", "This session is not allowed to access the admin area.")}
+          </p>
+          <button className="btn-wine mt-6 px-5! py-2.5!" onClick={() => window.location.reload()}>
+            {a("Réessayer", "Try again")}
+          </button>
+          <p className="mt-4 text-xs leading-relaxed text-ink-400">
+            {a("L’accès est géré par Cloudflare Access : reconnectez-vous avec le compte autorisé.",
+               "Access is managed by Cloudflare Access: sign in again with the allowed account.")}
+          </p>
+        </div>
+      </div>
+    );
+  }
   const inputClass = 'field';
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#f6f3ec] px-4 py-12">

@@ -1,7 +1,7 @@
 import { useArticleFeed } from '@/lib/useArticles';
 import { Link, useDocumentTitle } from "@/router";
 import { useAllFaqs, useCabinet, useCabinetAr, useLang, useT } from "@/i18n";
-import { IMAGES } from "@/data/content";
+import { useSiteImages } from "@/components/SiteImages";
 import { Hero } from "@/components/Hero";
 import { PracticeExplorer } from "@/components/PracticeExplorer";
 import { Reveal } from "@/components/Reveal";
@@ -12,6 +12,7 @@ const PILLAR_ICONS = [Compass, Handshake, Shield];
 
 export function HomePage() {
   const t = useT();
+  const siteImages = useSiteImages();
   const { lang } = useLang();
   const cabinet = useCabinet();
   const cabinetAr = useCabinetAr();
@@ -32,8 +33,8 @@ export function HomePage() {
             <figure className="max-w-[590px]">
               <div className="overflow-hidden rounded-[8px] bg-wine-950">
                 <img
-                  src={IMAGES.library}
-                  alt={t.home.libraryAlt}
+                  src={siteImages.url("heroLibrary")}
+                  alt={siteImages.alt("heroLibrary", t.home.libraryAlt)}
                   width={1200}
                   height={900}
                   loading="lazy"

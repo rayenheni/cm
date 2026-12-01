@@ -11,9 +11,9 @@ import type { Config } from './config.js';
 import type { Mailer } from './mail.js';
 import type { Article, } from './types.js';
 import type { AuthState, ReservationInput } from '../src/lib/api-types.js';
-import { createReservation, getAdmins, getArticles, getReservation, listReservations, saveArticle, transaction } from './db.js';
+import { createReservation, findPublicReservation, getAdmins, getArticles, getReservation, getSiteImages, listReservations, saveArticle, setSiteImage, transaction, SITE_IMAGE_KEYS } from './db.js';
 import { hashPassword, verifyPassword } from './password.js';
-import { articleSchema, credentialsSchema, reservationPatchSchema, reservationSchema, listQuerySchema } from './validation.js';
+import { articleSchema, credentialsSchema, reservationPatchSchema, reservationSchema, listQuerySchema, trackingQuerySchema, siteImageSchema } from './validation.js';
 
 class HttpError extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
 const SESSION_COOKIE = 'cmcb_session';
@@ -54,6 +54,9 @@ function requireCsrf(req: Request, _res: Response, next: NextFunction): void {
   if (!token || token !== (resSession(req).csrf_token)) { next(new HttpError(403, 'CSRF_REJECTED', 'Your session has changed. Sign in again.')); return; }
   next();
 }
+function safeProtocol(value: string): string {
+  try { return new URL(value).protocol; } catch { return ''; }
+}
 function resSession(req: Request): Session { return (req.res!.locals.session as Session); }
 function localized(article: Article, lang: 'fr' | 'ar' | 'en') {
   const tr = article.translations[lang]!;
@@ -63,13 +66,47 @@ function localized(article: Article, lang: 'fr' | 'ar' | 'en') {
 export interface AppOptions { config: Config; db: DatabaseSync; mailer?: Mailer | null; disableRateLimits?: boolean; scriptHashes?: string[] }
 export function createApp({ config, db, mailer = null, disableRateLimits = false, scriptHashes = [] }: AppOptions) {
   const app = express();
+  // Origins allowed to read/write the API: the site itself plus any CDN-hosted SPA.
+  const allowedOrigins = new Set<string>([...(config.appOrigin ? [config.appOrigin] : []), ...(config.apiOrigins ?? [])]);
+  const isAllowedOrigin = (origin: string | undefined): boolean => {
+    if (!origin) return false;
+    if (allowedOrigins.has(origin)) return true;
+    return allowedOrigins.size === 0 && /^https?:$/.test(safeProtocol(origin));
+  };
+  const analyticsPost = (req: Request) => req.method === 'POST' && req.path === '/analytics/article';
+  app.use('/api', (req, res, next) => {
+    const origin = req.get('origin');
+    // CORS for the split deployment: SPA on Pages, API on api.<domain>.
+    // Public reads and the consent-only analytics beacon stay open; credentials are
+    // required elsewhere so the session cookie can travel cross-site.
+    try {
+      const url = new URL(origin ?? '');
+      if (['http:', 'https:'].includes(url.protocol)) res.setHeader('Vary', 'Origin');
+    } catch { /* no usable Origin header */ }
+    if (req.method === 'OPTIONS') {
+      const requested = req.get('access-control-request-headers');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', requested || 'Content-Type,Authorization,X-CSRF-Token,X-CMCB-Session,Idempotency-Key');
+      res.setHeader('Access-Control-Max-Age', '600');
+      if (origin && isAllowedOrigin(origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+      }
+      return res.status(204).end();
+    }
+    if (origin && isAllowedOrigin(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
+    const publicRead = ['GET', 'HEAD'].includes(req.method) || analyticsPost(req);
+    if (publicRead) res.setHeader('Access-Control-Allow-Credentials', 'true');
+    else if (origin && isAllowedOrigin(origin)) res.setHeader('Access-Control-Allow-Credentials', 'true');
+    next();
+  });
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
   app.use(helmet({
     contentSecurityPolicy: config.production ? { directives: {
       defaultSrc: ["'self'"], scriptSrc: ["'self'", ...scriptHashes],
       styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
-      imgSrc: ["'self'", 'https:', 'data:'], connectSrc: ["'self'"], frameSrc: ['https://www.openstreetmap.org'],
+      imgSrc: ["'self'", 'https:', 'data:'], connectSrc: ["'self'", ...allowedOrigins], frameSrc: ['https://www.openstreetmap.org'],
       objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"], frameAncestors: ["'self'"], upgradeInsecureRequests: [],
     } } : false,
     frameguard: config.production ? { action: 'sameorigin' } : false,
@@ -86,7 +123,7 @@ export function createApp({ config, db, mailer = null, disableRateLimits = false
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const origin = req.get('origin');
     let allowed = false;
-    if (config.appOrigin) allowed = origin === config.appOrigin;
+    if (allowedOrigins.size) allowed = isAllowedOrigin(origin);
     else if (origin) {
       try { const source = new URL(origin); allowed = ['http:', 'https:'].includes(source.protocol) && source.host === req.get('host'); } catch { /* reject malformed origins */ }
     }
@@ -101,9 +138,19 @@ export function createApp({ config, db, mailer = null, disableRateLimits = false
   if (!disableRateLimits) app.use('/api', limit(60000, 300));
   const loginLimit = limit(15 * 60000, 10);
   const contactLimit = limit(15 * 60000, 8);
+  // Wrong guesses are answered with a generic "not found"; this cap keeps enumeration impractical.
+  const trackingLimit = limit(15 * 60000, 40);
   const mediaLimit = limit(15 * 60000, 30);
   const adminWrite = [requireAuth, requireCsrf];
   const mediaRoot = path.resolve(config.mediaPath ?? 'data/media');
+  app.use('/media', (req, res, next) => {
+    // Uploaded images are embedded by the CDN-hosted SPA, so allow any origin to read them.
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
   app.get('/media/:name', async (req, res) => {
     const image = await readImage(mediaRoot, req.params.name);
     if (!image) throw new HttpError(404, 'NOT_FOUND', 'Image introuvable.');
@@ -197,7 +244,7 @@ export function createApp({ config, db, mailer = null, disableRateLimits = false
     const existing = db.prepare('SELECT id,payload_hash FROM reservations WHERE idempotency_key=?').get(key) as Existing;
     if (existing) {
       if (existing.payload_hash !== payloadHash) throw new HttpError(409, 'IDEMPOTENCY_CONFLICT', 'This submission key was already used for a different request.');
-      res.json({ id: existing.id, persisted: true }); return;
+      res.json({ id: existing.id, code: getReservation(db, existing.id)?.code ?? '', persisted: true }); return;
     }
     const id = randomUUID();
     try { createReservation(db, input, id, key, payloadHash, !!mailer); }
@@ -205,10 +252,22 @@ export function createApp({ config, db, mailer = null, disableRateLimits = false
       // A concurrent retry may have committed after our lookup.
       const concurrent = db.prepare('SELECT id,payload_hash FROM reservations WHERE idempotency_key=?').get(key) as Existing;
       if (!concurrent || concurrent.payload_hash !== payloadHash) throw error;
-      res.json({ id: concurrent.id, persisted: true }); return;
+      res.json({ id: concurrent.id, code: getReservation(db, concurrent.id)?.code ?? '', persisted: true }); return;
     }
-    res.status(201).json({ id, persisted: true });
+    res.status(201).json({ id, code: getReservation(db, id)?.code ?? '', persisted: true });
   });
+  /**
+   * Public tracking. The reference alone is sufficient (30^8 ≈ 6.6e11 possibilities, rate limited);
+   * the e-mail, when sent too, must match, which covers visitors who bookmarked the link.
+   */
+  app.get('/api/reservations/track', trackingLimit, (req, res) => {
+    const { code } = trackingQuerySchema.parse(req.query);
+    const reservation = findPublicReservation(db, code);
+    if (!reservation) throw new HttpError(404, 'NOT_FOUND', 'Aucune demande ne correspond à cette référence.');
+    res.json({ reservation });
+  });
+  // Public: the site renders these images, so they must be readable without a session.
+  app.get('/api/site-images', (_req, res) => res.json({ images: getSiteImages(db) }));
   app.get('/api/admin/articles', requireAuth, (_req, res) => res.json({ articles: getArticles(db) }));
   app.post('/api/admin/articles', ...adminWrite, (req, res) => {
     const input = articleSchema.parse(req.body);
@@ -240,9 +299,30 @@ export function createApp({ config, db, mailer = null, disableRateLimits = false
   });
   app.post('/api/admin/reservations/:id/retry', ...adminWrite, (req, res) => {
     if (!mailer) throw new HttpError(409, 'SMTP_DISABLED', 'Configure SMTP on the server first.');
-    const result = db.prepare("UPDATE outbox SET status='pending',attempts=0,next_attempt_at=0,last_error=NULL WHERE reservation_id=? AND status IN ('failed','disabled','pending')").run(String(req.params.id));
+    const reservation = getReservation(db, String(req.params.id));
+    if (!reservation) throw new HttpError(404, 'NOT_FOUND', 'Request not found.');
+    if (!reservation.email) throw new HttpError(400, 'NO_EMAIL', 'This request has no e-mail address.');
+    // Delivered messages are never resent; only the pending/undelivered receipt is reactivated.
+    const result = db.prepare("UPDATE outbox SET status='pending',attempts=0,next_attempt_at=0,last_error=NULL WHERE reservation_id=? AND kind='visitor' AND status IN ('failed','pending')").run(reservation.id);
     if (!result.changes) throw new HttpError(409, 'NOT_RETRYABLE', 'This request has no retryable notification.');
     res.json({ ok: true });
+  });
+  app.post('/api/admin/reservations/:id/reply', ...adminWrite, (req, res) => {
+    const { message } = z.strictObject({ message: z.string().trim().min(10).max(4000) }).parse(req.body);
+    const reservation = getReservation(db, String(req.params.id));
+    if (!reservation) throw new HttpError(404, 'NOT_FOUND', 'Request not found.');
+    if (!mailer) throw new HttpError(409, 'SMTP_DISABLED', 'Configure SMTP on the server first.');
+    if (!reservation.email) throw new HttpError(400, 'NO_EMAIL', 'This request has no e-mail address.');
+    transaction(db, () => {
+      db.prepare('INSERT INTO reservation_replies (reservation_id,body,created_at) VALUES (?,?,?)').run(reservation.id, message, new Date().toISOString());
+      db.prepare("INSERT INTO outbox (reservation_id,kind,status,attempts,next_attempt_at) VALUES (?,'reply','pending',0,0) ON CONFLICT(reservation_id,kind) DO UPDATE SET status='pending',attempts=0,next_attempt_at=0,last_error=NULL").run(reservation.id);
+    });
+    res.json({ ok: true });
+  });
+  app.put('/api/admin/site-images/:key', ...adminWrite, (req, res) => {
+    if (!SITE_IMAGE_KEYS.includes(req.params.key as never)) throw new HttpError(404, 'NOT_FOUND', 'Unknown image slot.');
+    const input = siteImageSchema.parse({ ...(req.body as object), key: req.params.key });
+    res.json({ image: setSiteImage(db, input.key, input.url, input.alt) });
   });
   app.get('/api/admin/system', requireAuth, (_req, res) => res.json({ smtpConfigured: !!mailer, storage: 'sqlite', sessionHours: 8 }));
   app.use('/api', (_req, res) => { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'API endpoint not found.' } }); });

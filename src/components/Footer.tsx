@@ -42,7 +42,7 @@ export function Footer() {
           <nav aria-label={t.footer.siteNav}>
             <p className="text-[11px] font-medium tracking-[0.28em] text-gold-400 uppercase">{t.footer.site}</p>
             <ul className="mt-5 space-y-3 text-sm">
-              {[{ to: "/", label: t.homeLabel }, ...navLinks].map((link) => (
+              {[{ to: "/", label: t.homeLabel }, ...navLinks, { to: "/suivi", label: t.nav.trackRequest }].map((link) => (
                 <li key={link.to}>
                   <Link to={link.to} className="text-cream-200/75 transition-colors hover:text-gold-400">
                     {link.label}

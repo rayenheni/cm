@@ -5,23 +5,25 @@ import { Dashboard } from './Dashboard';
 import { ArticlesManager } from "./ArticlesManager";
 import { ReservationsManager } from "./ReservationsManager";
 import { SettingsManager } from "./SettingsManager";
-import { Calendar, Close, FileText, Lock, LogOut, Menu } from "@/components/Icons";
+import { ImagesManager } from "./ImagesManager";
+import { Calendar, Close, FileText, Lock, LogOut, Menu, Image as ImageIcon } from "@/components/Icons";
 import { Monogram } from "@/components/Logo";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { cn } from "@/utils/cn";
 import { confirmNavigation, navigate, useRoute } from "@/router";
 
-type Tab = "dashboard" | "articles" | "reservations" | "settings";
+type Tab = "dashboard" | "articles" | "reservations" | "images" | "settings";
 export function AdminShell() {
   const a = useAdminText();
   const NAV_ITEMS = [
     { id: "dashboard" as const, label: a("Tableau de bord", "Dashboard"), description: a("Statistiques du cabinet", "Firm statistics"), Icon: FileText },
     { id: "articles" as const, label: "Articles", description: "Publications FR / AR / EN", Icon: FileText },
     { id: "reservations" as const, label: a("Réservations", "Requests"), description: a("Demandes de consultation", "Consultation requests"), Icon: Calendar },
+    { id: "images" as const, label: a("Images du site", "Site images"), description: a("Portraits et logo", "Portraits and logo"), Icon: ImageIcon },
     { id: "settings" as const, label: a("Sécurité", "Security"), description: a("Compte et configuration", "Account and settings"), Icon: Lock },
   ];
   const route = useRoute();
-  const activeTab: Tab = route.path === '/admin/dashboard' ? 'dashboard' : route.path === '/admin/reservations' ? 'reservations' : route.path === '/admin/settings' ? 'settings' : 'articles';
+  const activeTab: Tab = route.path === '/admin/dashboard' ? 'dashboard' : route.path === '/admin/reservations' ? 'reservations' : route.path === '/admin/images' ? 'images' : route.path === '/admin/settings' ? 'settings' : 'articles';
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const current = NAV_ITEMS.find((item) => item.id === activeTab)!;
@@ -93,6 +95,7 @@ export function AdminShell() {
             {activeTab === "dashboard" && <Dashboard />}
             {activeTab === "articles" && <ArticlesManager />}
             {activeTab === "reservations" && <ReservationsManager />}
+            {activeTab === "images" && <ImagesManager />}
             {activeTab === "settings" && <SettingsManager />}
           </div>
         </main>

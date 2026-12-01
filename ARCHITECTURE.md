@@ -504,6 +504,24 @@ Site public
 - Sauvegardes via commande dédiée.
 - Les secrets SMTP ne sont jamais saisis dans le navigateur.
 
+## 8 bis. Suivi de demande publique
+
+Chaque demande reçoit une référence `CMCB-XXXX-XXXX` (alphabet sans 0/O/1/I/L, 30^8 combinaisons, unicité en base). Elle est renvoyée à la création, affichée sur l'écran de confirmation, incluse dans l'accusé de réception et consultable sur `/#/suivi`.
+
+- `GET /api/reservations/track?code=...` (public, 40 requêtes / 15 min) renvoie uniquement `code, status, domain, urgency, lang, createdAt, updatedAt, email masqué` : ni message, ni nom, ni identifiant interne.
+- La référence est le seul secret ; l'adresse e-mail n'est pas une condition d'accès, elle sert à envoyer l'accusé de réception.
+- Les anciennes demandes conservent un `code` NULL (migration `ALTER TABLE`) : elles restent visibles dans l'admin mais ne sont pas consultables publiquement.
+
+## 8 ter. Images du site
+
+Les visuels d'identité (portrait d'accueil, portrait du cabinet, illustration bibliothèque, monogramme) sont modifiables depuis l'admin, sans redéploiement.
+
+- Table `site_images (key, url, alt, updated_at)` ; clés fermées à `SITE_IMAGE_KEYS`.
+- `url` vide = fichier fourni dans le build ; une valeur remplace ce fichier.
+- Téléversement via `/api/admin/media` (JPEG/PNG/WebP, 2 Mo, validation binaire et dimensions).
+- Lecture publique `GET /api/site-images` ; cache en mémoire côté client via `SiteImagesProvider` (les valeurs par défaut restent utilisables si l'API échoue).
+- Les anciens fichiers ne sont pas supprimés automatiquement : la fonction `orphanMediaNames` permet un nettoyage contrôlé.
+
 ## 9. Notifications e-mail
 
 Le système utilise une outbox durable.
@@ -522,7 +540,8 @@ reservations
 Comportement :
 
 - Si SMTP n’est pas configuré, les demandes sont conservées et visibles dans l’admin.
-- Si SMTP est configuré, le worker tente l’envoi.
+- Trois types de messages par demande : `firm` (notification au cabinet), `visitor` (accusé, si une adresse existe) et `reply` (réponse rédigée depuis l'admin). L'outbox a pour clé `(reservation_id, kind)`.
+- Si SMTP est configuré, le worker tente l’envoi ; `start()` réactive les lignes `disabled` (SMTP ajouté après coup) et n'envoie jamais deux fois un message `sent`.
 - Les échecs sont réessayés avec backoff exponentiel.
 - Après plusieurs échecs, l’état devient `failed`.
 - L’admin peut relancer manuellement une notification.

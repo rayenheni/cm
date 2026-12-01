@@ -17,10 +17,12 @@ const scriptHashes = config.production && existsSync(indexPath) ? [...readFileSy
 const app = createApp({ config, db, mailer, scriptHashes });
 const server = createServer(app);
 let vite: { close: () => Promise<void> } | undefined;
-if (config.production) {
+if (config.production && config.serveStatic) {
   const dist = path.resolve('dist');
   app.use(express.static(dist, { index: false, maxAge: '1h' }));
   app.get('/{*path}', (_req, res) => { res.setHeader('Cache-Control', 'no-cache'); res.sendFile(path.join(dist, 'index.html')); });
+} else if (config.production) {
+  console.log('SERVE_STATIC=false: the SPA is served elsewhere; only /api and /media are exposed.');
 } else {
   const { createServer: createViteServer } = await import('vite');
   const dev = await createViteServer({ server: { middlewareMode: true, hmr: { server } }, appType: 'spa' });

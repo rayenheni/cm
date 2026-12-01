@@ -1,0 +1,45 @@
+# Cloudflare Workers — API CMCB (100 % gratuit, sans e-mail)
+#
+# Déploiement :
+#   npx wrangler d1 create cmcb
+#   npx wrangler d1 execute cmcb --remote --file=worker/schema.sql
+#   npm run seed:d1
+#   npx wrangler deploy
+#
+# Le site (SPA) reste sur Cloudflare Pages avec VITE_API_BASE = https://api.<domaine>.
+
+name = "cmcb-api"
+main = "worker/index.ts"
+compatibility_date = "2026-08-06"
+
+# Pas de nodejs_compat : le Worker n'utilise que les API Web standard
+# (crypto.subtle, fetch, atob/btoa). C'est ce qui le garde sous les 10 ms de CPU.
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cmcb"
+database_id = "REMPLACER_PAR_L_ID_RENVOYE_PAR_D1_CREATE"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "cmcb-media"
+
+[vars]
+# Origines autorisées à écrire (la SPA). Séparées par des virgules.
+ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.pages.dev"
+# Renseignés après la création de l'application Access (voir GUIDE-CLOUDFLARE-FREE.md).
+# ACCESS_TEAM_DOMAIN = "cmcb"
+# ACCESS_AUD         = "..."
+# ACCESS_SUB_SHA256  = "..."   # npx wrangler secret put ACCESS_SUB_SHA256
+
+# Domaine de l'API.
+# LAISSÉ VOLONTAIREMENT COMMENTÉ : un domaine personnalisé exige que la zone soit
+# hébergée chez Cloudflare. Tant que le DNS est chez OXA, `wrangler deploy` échouerait.
+# L'API reste alors sur https://cmcb-api.<compte>.workers.dev — le site fonctionne.
+# Décommente ces deux lignes UNIQUEMENT après avoir déplacé les nameservers chez Cloudflare.
+# routes = [
+#   { pattern = "api.cmcbavocat.tn", custom_domain = true }
+# ]
