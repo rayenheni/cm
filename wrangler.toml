@@ -21,8 +21,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "cmcb"
-database_id = "REMPLACER_PAR_L_ID_RENVOYE_PAR_D1_CREATE"
-
+database_id = "21121d72-42d9-47a0-8e2e-ff75f5148648"
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "cmcb-media"
