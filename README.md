@@ -54,6 +54,28 @@ For an HTTPS embedded preview such as Arena, set `SESSION_COOKIE_SAMESITE=none` 
 
 The development server is not a production server. `npm run preview` runs the built production app and therefore needs production configuration. Restrict filesystem access to the service operator; application-layer authentication does not encrypt the SQLite file at rest. Use disk encryption and restricted backups for sensitive client information.
 
+### 100 % Cloudflare (no e-mail) — `worker/`
+
+`worker/index.ts` is a complete port of the API to a Cloudflare Worker with **D1** (database),
+**R2** (uploaded images) and **Cloudflare Access** (admin identity). It replaces `scrypt`
+password hashing — measured at 95 ms of CPU, against the 10 ms/request free plan allows —
+with a JWT signature check (~0.1 ms), which is what makes the free plan viable.
+
+E-mail delivery is removed in this deployment (product decision): `reply`/`retry` answer
+`409 EMAILS_DISABLED`, the admin shows "e-mail non configuré", and reservations remain
+saved and trackable by reference. Everything else — articles, reservations, tracking,
+site images, analytics — behaves identically; the same Zod schemas and types are reused.
+
+```sh
+npx wrangler d1 create cmcb                 # paste database_id into wrangler.toml
+npx wrangler r2 bucket create cmcb-media
+npx wrangler d1 execute cmcb --remote --file=worker/schema.sql
+npm run seed:d1 && npm run deploy:cf
+```
+
+Walkthrough: `deploy/cloudflare/GUIDE-CLOUDFLARE-FREE.md`. Tests: `tests/worker-d1.test.ts`
+(22 cases running on a real Workers runtime via Miniflare).
+
 ### Split deployment: CDN for the SPA, this server for the API
 
 To keep the static site on a CDN (Cloudflare Pages, free and unlimited bandwidth) while

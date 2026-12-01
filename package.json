@@ -8,7 +8,7 @@
     "build": "npm run typecheck && vite build && tsc -p tsconfig.server.json",
     "preview": "npm run start",
     "start": "NODE_ENV=production node build/server/index.js",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.worker.json",
     "test": "tsx --test tests/*.test.ts",
     "admin:create": "tsx server/admin-cli.ts",
     "seed:export": "tsx scripts/export-seed.ts",
@@ -17,7 +17,10 @@
     "test:login": "node tests/browser/login.mjs",
     "test:preview-login": "node tests/browser/preview-login.mjs",
     "build:netlify": "npm run typecheck && tsc -p tsconfig.netlify.json && CMCB_NETLIFY_BUILD=1 vite build",
-    "build:pages": "npm run typecheck && CMCB_NETLIFY_BUILD=1 CMCB_STATIC_DIR=deploy/cloudflare/static vite build && cp deploy/cloudflare/_redirects deploy/cloudflare/static/_headers dist/"
+    "build:pages": "npm run typecheck && CMCB_NETLIFY_BUILD=1 CMCB_STATIC_DIR=deploy/cloudflare/static vite build && cp deploy/cloudflare/_redirects deploy/cloudflare/static/_headers dist/",
+    "deploy:cf": "npm run typecheck && npx wrangler deploy",
+    "seed:d1": "tsx scripts/seed-d1.ts",
+    "d1:schema": "npx wrangler d1 execute cmcb --remote --file=worker/schema.sql"
   },
   "dependencies": {
     "clsx": "2.1.1",
@@ -35,6 +38,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@electric-sql/pglite": "^0.5.16",
     "@playwright/test": "^1.65.0",
     "@sparticuz/chromium": "^153.0.0",
@@ -48,12 +52,14 @@
     "@types/supertest": "^7.2.1",
     "@vitejs/plugin-react": "5.1.1",
     "esbuild": "0.28.1",
+    "miniflare": "^4.20260730.0",
     "supertest": "^7.3.2",
     "tailwindcss": "4.1.17",
     "tsx": "^4.23.15",
     "typescript": "5.9.3",
     "vite": "^7.3.7",
-    "vite-plugin-singlefile": "2.3.0"
+    "vite-plugin-singlefile": "2.3.0",
+    "wrangler": "^4.170.0"
   },
   "engines": {
     "node": ">=22.16.0"

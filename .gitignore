@@ -32,3 +32,5 @@ build/
 *.sqlite-wal
 test-results/
 playwright-report/
+.wrangler/
+worker/*.js
