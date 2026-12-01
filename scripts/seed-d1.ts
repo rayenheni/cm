@@ -8,7 +8,7 @@
  * évite d'ouvrir un tunnel HTTP vers D1 et laisse Wrangler gérer l'authentification.
  */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { SEED_ARTICLES } from '../server/seed.js';
@@ -36,9 +36,17 @@ statements.push("INSERT OR REPLACE INTO meta (key,value) VALUES ('articles_seede
 const file = path.join(tmpdir(), `cmcb-seed-${Date.now()}.sql`);
 writeFileSync(file, statements.join('\n') + '\n', 'utf8');
 const remote = !process.argv.includes('--local');
+// Windows : `npx` est un script .cmd, que execFileSync ne résout pas sans interpréteur
+// (sinon : spawnSync npx ENOENT). On appelle donc le wrangler local directement.
+const wranglerBin = path.resolve('node_modules', 'wrangler', 'bin', 'wrangler.js');
+const useLocal = existsSync(wranglerBin);
+const [command, args] = useLocal
+  ? [process.execPath, [wranglerBin]]
+  : [process.platform === 'win32' ? 'npx.cmd' : 'npx', []];
 try {
-  execFileSync('npx', [
-    'wrangler', 'd1', 'execute', 'cmcb',
+  execFileSync(command, [
+    ...args,
+    'd1', 'execute', 'cmcb',
     ...(remote ? ['--remote'] : ['--local']),
     '--file', file, '--yes',
   ], { stdio: 'inherit' });
