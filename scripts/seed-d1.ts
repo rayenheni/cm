@@ -2,7 +2,7 @@
  * Peuple D1 avec les articles de départ (mêmes données que `server/seed.ts`).
  *
  *   npx wrangler d1 execute cmcb --remote --file=worker/schema.sql
- *   npm run seed:d1
+ *   npm run seed:d1            (ajoute -- --local pour la base de développement)
  *
  * Le script génère un fichier SQL temporaire puis l'exécute via Wrangler, ce qui
  * évite d'ouvrir un tunnel HTTP vers D1 et laisse Wrangler gérer l'authentification.
