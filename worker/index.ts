@@ -374,6 +374,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
   };
 
   /* ------------------------------- public ------------------------------- */
+  // Racine et /api : le Worker n'est qu'une API — le site vit sur Cloudflare Pages.
+  if (path === '/' || path === '/api') {
+    return json({
+      service: 'CMCB API',
+      status: 'ok',
+      message: 'Cette adresse est l’API. Le site public est sur https://cmcbavocat.tn',
+      endpoints: ['/api/health', '/api/articles?lang=fr', '/api/site-images', '/api/reservations/track?code=…'],
+    }, 200, cors);
+  }
   if (path === '/api/health') {
     await env.DB.prepare('SELECT 1').first();
     return json({ status: 'ok' }, 200, cors);
