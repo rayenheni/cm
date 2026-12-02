@@ -25,6 +25,8 @@ export interface Env {
   ACCESS_SUB_SHA256?: string;
   ACCESS_AUD?: string;
   ACCESS_TEAM_DOMAIN?: string;
+  /** Liste d'adresses autorisées, séparées par des virgules. Remplace le contrôle d'AUD. */
+  ACCESS_ALLOWED_EMAIL?: string;
   /** Origines autorisées à écrire (la SPA). */
   ALLOWED_ORIGINS?: string;
   /** `true` uniquement pendant les tests : Access est court-circuité. */
@@ -92,11 +94,14 @@ async function accessIdentity(request: Request, env: Env): Promise<AccessIdentit
   if (env.DEV_INSECURE_AUTH === 'true') return { sub: 'dev', email: 'dev@localhost' };
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token) return null;
-  if (!env.ACCESS_TEAM_DOMAIN || !env.ACCESS_AUD) return null;
+  // Le team domain est indispensable (il porte les clés de signature).
+  // L'AUD ne l'est pas : on peut le remplacer par une liste d'adresses autorisées.
+  if (!env.ACCESS_TEAM_DOMAIN) return null;
+  if (!env.ACCESS_AUD && !env.ACCESS_ALLOWED_EMAIL) return null;
   const [header, payload, signature] = token.split('.');
   if (!header || !payload || !signature) return null;
   let parsedHeader: { kid?: string; alg?: string };
-  let claims: { sub?: string; aud?: string | string[]; exp?: number; nbf?: number; iss?: string };
+  let claims: { sub?: string; aud?: string | string[]; exp?: number; nbf?: number; iss?: string; email?: string };
   try {
     parsedHeader = JSON.parse(atob(header.replace(/-/g, '+').replace(/_/g, '/')));
     claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
@@ -126,13 +131,22 @@ async function accessIdentity(request: Request, env: Env): Promise<AccessIdentit
   const now = Math.floor(Date.now() / 1000);
   if (!claims.exp || claims.exp < now) return null;
   if (claims.nbf && claims.nbf > now + 60) return null;
-  const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-  if (!aud.includes(env.ACCESS_AUD)) return null;
+  // Deux modes de vérification, au choix :
+  //  1. AUD  — le jeton a été émis pour CETTE application (le plus strict) ;
+  //  2. e-mail — le jeton est signé par l'équipe et l'adresse est dans la liste.
+  //     Sûr ici : la signature JWKS et l'émetteur sont déjà vérifiés au-dessus.
+  if (env.ACCESS_AUD) {
+    const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
+    if (!aud.includes(env.ACCESS_AUD)) return null;
+  }
+  const allowed = (env.ACCESS_ALLOWED_EMAIL ?? '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
+  const email = (claims.email ?? '').toLowerCase();
+  if (allowed.length && !allowed.includes(email)) return null;
   if (!claims.sub) return null;
   // Durcissement facultatif : si l'empreinte est fournie, seule cette identité écrit.
   // Sans elle, la politique Access (qui a le droit d'obtenir un jeton) fait foi.
   if (env.ACCESS_SUB_SHA256 && (await sha256(claims.sub)) !== env.ACCESS_SUB_SHA256) return null;
-  return { sub: claims.sub, email: null };
+  return { sub: claims.sub, email: claims.email ?? null };
 }
 
 async function requireIdentity(request: Request, env: Env): Promise<AccessIdentity> {
@@ -360,6 +374,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
   };
 
   /* ------------------------------- public ------------------------------- */
+  // Racine et /api : le Worker n'est qu'une API — le site vit sur Cloudflare Pages.
+  if (path === '/' || path === '/api') {
+    return json({
+      service: 'CMCB API',
+      status: 'ok',
+      message: 'Cette adresse est l’API. Le site public est sur https://cmcbavocat.tn',
+      endpoints: ['/api/health', '/api/articles?lang=fr', '/api/site-images', '/api/reservations/track?code=…'],
+    }, 200, cors);
+  }
   if (path === '/api/health') {
     await env.DB.prepare('SELECT 1').first();
     return json({ status: 'ok' }, 200, cors);

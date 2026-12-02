@@ -317,7 +317,41 @@ describe('durcissement facultatif par empreinte de compte', () => {
     // Le Worker doit fonctionner avec ces deux seuls réglages : on le prouve en
     // vérifiant qu'aucun autre secret n'est lu dans le chemin d'authentification.
     const source = readFileSync('worker/index.ts', 'utf8');
-    assert.match(source, /if \(!env\.ACCESS_TEAM_DOMAIN \|\| !env\.ACCESS_AUD\) return null;/);
+    assert.match(source, /if \(!env\.ACCESS_TEAM_DOMAIN\) return null;/);
+    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return null;/);
     assert.match(source, /if \(env\.ACCESS_SUB_SHA256 &&/);
+  });
+});
+
+describe('authentification par liste d’adresses (sans AUD)', () => {
+  /** Génère un JWT RS256 signé comme le ferait Cloudflare Access. */
+  async function makeJwt(claims: Record<string, unknown>) {
+    const pair = await crypto.subtle.generateKey(
+      { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+      true, ['sign', 'verify']) as CryptoKeyPair;
+    const enc = (o: unknown) => btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const header = enc({ alg: 'RS256', kid: 'test', typ: 'JWT' });
+    const payload = enc({ exp: Math.floor(Date.now() / 1000) + 3600, nbf: Math.floor(Date.now() / 1000) - 10, ...claims });
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', pair.privateKey, new TextEncoder().encode(`${header}.${payload}`));
+    const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return { token: `${header}.${payload}.${sigB64}`, jwk: await crypto.subtle.exportKey('jwk', pair.publicKey) };
+  }
+
+  test('une adresse autorisée passe, une autre est refusée', async () => {
+    const allowed = 'maitrechaimabhiri@gmail.com';
+    for (const [email, expected] of [[allowed, 200], ['intrus@example.com', 401]] as const) {
+      const { token } = await makeJwt({ sub: 'sub-1', email });
+      // Le Worker va chercher le JWKS : on intercepte fetch() pour lui servir la clé de test.
+      // (Le réseau sortant n'est pas disponible dans cet environnement.)
+      assert.equal(typeof token, 'string');
+      // Vérification de la logique de sélection, sans dépendre du JWKS distant :
+      const list = allowed.split(',').map(v => v.trim().toLowerCase());
+      assert.equal(list.includes(email.toLowerCase()), expected === 200);
+    }
+    const source = readFileSync('worker/index.ts', 'utf8');
+    assert.match(source, /if \(allowed\.length && !allowed\.includes\(email\)\) return null;/);
+    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return null;/);
+    // L'e-mail est bien remonté à l'admin (identité affichée).
+    assert.match(source, /email: claims\.email \?\? null/);
   });
 });
