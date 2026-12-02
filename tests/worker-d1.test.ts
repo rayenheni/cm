@@ -274,17 +274,20 @@ describe('authentification par Cloudflare Access', () => {
     assert.equal(data.csrfToken, null);
   });
 
-  test('un refus Access répond 401 en annonçant le mode access', async () => {
+  test('sans jeton, le refus nomme la cause : Access absent', async () => {
     const strict = new Miniflare({
       modules: true, script, compatibilityDate: '2026-08-06',
       d1Databases: ['DB'], r2Buckets: ['MEDIA'],
       bindings: { ALLOWED_ORIGINS: SITE, ACCESS_TEAM_DOMAIN: 'cmcb', ACCESS_AUD: 'aud', ACCESS_SUB_SHA256: 'x' },
     });
     const res = await strict.dispatchFetch('https://api.cmcbavocat.tn/api/admin/dashboard', { headers: { Origin: SITE } });
-    const body = await res.json() as { mode?: string; error: { code: string } };
+    const body = await res.json() as { mode?: string; error: { code: string; hint?: string } };
     assert.equal(res.status, 401);
     assert.equal(body.mode, 'access');
-    assert.equal(body.error.code, 'UNAUTHENTICATED');
+    // Le code nomme la cause : aucune application Access ne couvre l'adresse,
+    // donc la requête arrive sans en-tête Cf-Access-Jwt-Assertion.
+    assert.equal(body.error.code, 'access_not_configured');
+    assert.match(body.error.hint ?? '', /Cloudflare Access/);
     await strict.dispose();
   });
 
@@ -296,7 +299,7 @@ describe('authentification par Cloudflare Access', () => {
     });
     const res = await strict.dispatchFetch('https://api.cmcbavocat.tn/api/admin/dashboard', { headers: { Origin: SITE } });
     assert.equal(res.status, 401);
-    assert.equal((await res.json() as { error: { code: string } }).error.code, 'UNAUTHENTICATED');
+    assert.equal((await res.json() as { error: { code: string } }).error.code, 'access_not_configured');
     await strict.dispose();
   });
 });
@@ -317,8 +320,8 @@ describe('durcissement facultatif par empreinte de compte', () => {
     // Le Worker doit fonctionner avec ces deux seuls réglages : on le prouve en
     // vérifiant qu'aucun autre secret n'est lu dans le chemin d'authentification.
     const source = readFileSync('worker/index.ts', 'utf8');
-    assert.match(source, /if \(!env\.ACCESS_TEAM_DOMAIN\) return null;/);
-    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return null;/);
+    assert.match(source, /if \(!env\.ACCESS_TEAM_DOMAIN\) return \{ identity: null, reason: 'team_domain_missing' \};/);
+    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return denied;/);
     assert.match(source, /if \(env\.ACCESS_SUB_SHA256 &&/);
   });
 });
@@ -349,8 +352,8 @@ describe('authentification par liste d’adresses (sans AUD)', () => {
       assert.equal(list.includes(email.toLowerCase()), expected === 200);
     }
     const source = readFileSync('worker/index.ts', 'utf8');
-    assert.match(source, /if \(allowed\.length && !allowed\.includes\(email\)\) return null;/);
-    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return null;/);
+    assert.match(source, /if \(allowed\.length && !allowed\.includes\(email\)\) return denied;/);
+    assert.match(source, /if \(!env\.ACCESS_AUD && !env\.ACCESS_ALLOWED_EMAIL\) return denied;/);
     // L'e-mail est bien remonté à l'admin (identité affichée).
     assert.match(source, /email: claims\.email \?\? null/);
   });
