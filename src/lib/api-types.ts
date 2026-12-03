@@ -60,4 +60,11 @@ export interface AuthState {
   /** `access` = identité déléguée à Cloudflare Access (Worker) : pas de mot de passe. */
   mode?: 'password' | 'access';
 }
-export interface ApiErrorBody { error: { code: string; message: string; fields?: Record<string, string> } }
+export interface ApiErrorBody {
+  error: {
+    code: string; message: string;
+    /** Action à mener, fournie par l'API quand l'échec est une erreur de configuration. */
+    hint?: string;
+    fields?: Record<string, string>;
+  };
+}

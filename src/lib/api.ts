@@ -35,7 +35,10 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   if (!response.ok) {
     const error = (body as ApiErrorBody | null)?.error;
     if (response.status === 401 && path !== '/auth/login') { clearSession(); window.dispatchEvent(new Event('cmcb-session-expired')); }
-    throw new ApiError(error?.message ?? 'La demande a échoué. Veuillez réessayer.', response.status, error?.code ?? 'REQUEST_FAILED', error?.fields);
+    // `hint` décrit la correction à apporter (ex. Access non branché sur l'adresse) :
+    // sans lui, l'admin n'affichait qu'un « Connexion requise » sans piste.
+    const explained = [error?.message ?? 'La demande a échoué. Veuillez réessayer.', error?.hint].filter(Boolean).join(' ');
+    throw new ApiError(explained, response.status, error?.code ?? 'REQUEST_FAILED', error?.fields);
   }
   return body as T;
 }
