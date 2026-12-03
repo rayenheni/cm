@@ -1,0 +1,11 @@
+# robots.txt — cmcbavocat.tn
+# Autorise l'exploration complète du site public et indique le plan du site.
+
+User-agent: *
+Allow: /
+
+# Pages utilitaires : rien à indexer, mais leur exploration ne gêne pas.
+Disallow: /admin
+Disallow: /suivi
+
+Sitemap: https://cmcbavocat.tn/sitemap.xml

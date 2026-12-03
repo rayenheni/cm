@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { cn } from "@/utils/cn";
 import { useCabinet, useExpertises, useLang, useT } from "@/i18n";
 import { useArticleFeed } from "@/lib/useArticles";
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { jsonLdArticle, useSeo } from "@/lib/seo";
 import { Monogram } from "@/components/Logo";
 import { Reveal } from "@/components/Reveal";
 import { ArticleCard, CtaBand } from "@/components/Blocks";
@@ -20,7 +21,16 @@ export function ArticleDetailPage({ id }: { id: string }) {
   const expertises = useExpertises();
   const index = articles.findIndex((a) => a.id === id);
   const article = articles[index];
-  useDocumentTitle(article?.title ?? t.articleDetail.notFound);
+  useSeo({
+    titre: article?.title,
+    description: article?.excerpt,
+    type: "article",
+    donnees: article
+      ? [jsonLdArticle({ id: article.id, title: article.title, excerpt: article.excerpt, image: article.image, date: article.date })]
+      : undefined,
+    filAriane: article?.title,
+    noindex: !article && !loading,
+  });
   useArticleAnalytics(article?.id);
 
   const [activeSection, setActiveSection] = useState(0);

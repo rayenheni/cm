@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { useDocumentTitle, useRoute } from "@/router";
+import { useRoute } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { useCabinet, useExpertises, useT } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { focusConsultation } from "@/utils/consultation";
@@ -12,7 +13,7 @@ export function ContactPage() {
   const t = useT();
   const cabinet = useCabinet();
   const expertises = useExpertises();
-  useDocumentTitle(t.contact.docTitle);
+  useSeo();
   const route = useRoute();
   const preset = expertises.find((e) => e.id === route.query.get("domaine"))?.title ?? "";
   const appointmentRequested = route.query.get("rendezvous") === "1";

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/utils/cn";
 import { useCabinet, useT } from "@/i18n";
-import { RouteContext, useHashRoute, type Route } from "@/router";
+import { RouteContext, useBrowserRoute, type Route } from "@/router";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { MobileContactBar } from "@/components/MobileContactBar";
@@ -99,7 +99,7 @@ export default function App() {
 }
 
 function Routes() {
-  const route = useHashRoute();
+  const route = useBrowserRoute();
   const t = useT();
   const pageKey = route.segments.join("/");
   const isAdmin = route.segments[0] === "admin";

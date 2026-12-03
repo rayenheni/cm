@@ -99,7 +99,7 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
               <button type="button" className="btn-outline px-4! py-2!" onClick={async () => { try { await navigator.clipboard.writeText(reference); setCopied(true); window.setTimeout(() => setCopied(false), 2000); } catch { /* clipboard unavailable */ } }}>
                 <Copy className="h-4 w-4" /> {copied ? t.form.referenceCopied : t.form.referenceCopy}
               </button>
-              <a className="btn-outline px-4! py-2!" href={`#/suivi?ref=${encodeURIComponent(reference)}`}>
+              <a className="btn-outline px-4! py-2!" href={`/suivi?ref=${encodeURIComponent(reference)}`}>
                 <Search className="h-4 w-4" /> {t.form.referenceTrack}
               </a>
             </div>
@@ -206,7 +206,7 @@ export function ContactForm({ presetDomain = "" }: { presetDomain?: string }) {
         <input id="c-consent" type="checkbox" checked={form.consent} onChange={(e) => set("consent", e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-wine-600" />
         <span>
           {t.form.consentA}{" "}
-          <a href="#/confidentialite" className="text-wine-700 underline decoration-gold-500/60 underline-offset-2">{t.form.consentLink}</a>
+          <a href="/confidentialite" className="text-wine-700 underline decoration-gold-500/60 underline-offset-2">{t.form.consentLink}</a>
           {t.form.consentB}
         </span>
       </label>

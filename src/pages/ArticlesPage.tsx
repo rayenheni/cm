@@ -2,7 +2,7 @@ import { useArticleFeed } from '@/lib/useArticles';
 import { useMemo, useState } from "react";
 import { cn } from "@/utils/cn";
 import { useCabinet, useLang, useT } from "@/i18n";
-import { useDocumentTitle } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { Reveal } from "@/components/Reveal";
 import { ArticleCard, CtaBand, PageHeader } from "@/components/Blocks";
 import { Close, LinkedIn, Search } from "@/components/Icons";
@@ -21,7 +21,7 @@ export function ArticlesPage() {
   const { lang } = useLang();
   const cabinet = useCabinet();
   const { articles, loading, error, refresh } = useArticleFeed();
-  useDocumentTitle(t.articles.docTitle);
+  useSeo();
   const [category, setCategory] = useState(t.articles.all);
   const [query, setQuery] = useState("");
 

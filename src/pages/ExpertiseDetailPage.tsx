@@ -1,5 +1,6 @@
 import { useArticles } from "@/lib/useArticles";
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { jsonLdFaq, useSeo } from "@/lib/seo";
 import { useCabinet, useExpertises, useT } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { Reveal } from "@/components/Reveal";
@@ -26,7 +27,13 @@ export function ExpertiseDetailPage({ id }: { id: string }) {
   const articles = useArticles();
   const index = expertises.findIndex((e) => e.id === id);
   const exp = expertises[index];
-  useDocumentTitle(exp?.shortTitle ?? t.expDetail.notFound);
+  useSeo({
+    titre: exp && `${exp.shortTitle} — avocat à Msaken, Sousse`,
+    description: exp?.short,
+    donnees: exp ? [jsonLdFaq(exp.faqs)] : undefined,
+    filAriane: exp?.shortTitle,
+    noindex: !exp,
+  });
   if (!exp) return <NotFoundPage />;
 
   const prev = expertises[(index - 1 + expertises.length) % expertises.length];

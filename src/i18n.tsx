@@ -1,6 +1,7 @@
 import { en } from "@/i18n.en";
 import { CABINET_EN, NAV_LINKS_EN, EXPERTISES_EN, STEPS_EN, COMMITMENTS_EN, VALUES_EN, AUDIENCES_EN, FAQ_CATEGORIES_EN, ALL_FAQS_EN } from "@/content.en";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { mettreAJourLangueDansUrl, urlDe, useRoute } from "@/router";
 import {
   CABINET,
   NAV_LINKS,
@@ -34,10 +35,21 @@ interface LangContextValue {
 
 const LangContext = createContext<LangContextValue>({ lang: "fr", setLang: () => {}, isRTL: false });
 
+function estLangue(valeur: string | null | undefined): valeur is Lang {
+  return valeur === "ar" || valeur === "fr" || valeur === "en";
+}
+
+/**
+ * Priorité : `?lang=xx` (lien partagé, hreflang) > choix mémorisé > langue du navigateur.
+ * L'URL permet de partager une page dans une langue précise et de déclarer les
+ * variantes `hreflang` d'une même page.
+ */
 function initialLang(): Lang {
   try {
+    const depuisUrl = new URLSearchParams(window.location.search).get("lang");
+    if (estLangue(depuisUrl)) return depuisUrl;
     const saved = localStorage.getItem("cmcb-lang");
-    if (saved === "ar" || saved === "fr" || saved === "en") return saved;
+    if (estLangue(saved)) return saved;
     const nav = navigator.language.toLowerCase();
     if (nav.startsWith("ar")) return "ar";
   } catch {
@@ -49,6 +61,9 @@ function initialLang(): Lang {
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(initialLang);
 
+  const route = useRoute();
+  const hrefCourant = urlDe(route);
+
   const setLang = (l: Lang) => {
     setLangState(l);
     try {
@@ -56,7 +71,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
+    mettreAJourLangueDansUrl(l);
   };
+
+  // Navigation interne vers une autre langue (`/articles?lang=ar`) : sans rechargement,
+  // `useState` initial ne s'exécute pas — on aligne donc l'état sur l'URL.
+  useEffect(() => {
+    const depuisUrl = new URLSearchParams(window.location.search).get("lang");
+    if (estLangue(depuisUrl)) setLangState(depuisUrl);
+  }, [hrefCourant]);
 
   useEffect(() => {
     document.documentElement.lang = lang;

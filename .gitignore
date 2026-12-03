@@ -34,3 +34,6 @@ test-results/
 playwright-report/
 .wrangler/
 worker/*.js
+
+# Bundle temporaire du test de routage SEO (.seo-test-*)
+.seo-test-*

@@ -65,7 +65,7 @@ export function AdminShell() {
           </ul>
         </nav>
         <div className="border-t border-cream-50/10 p-4">
-          <a href="#/" className="mb-2 block rounded-lg px-3 py-2.5 text-sm text-cream-200/70 hover:bg-cream-50/5 hover:text-cream-50">{a("Voir le site public", "View public website")}</a>
+          <a href="/" className="mb-2 block rounded-lg px-3 py-2.5 text-sm text-cream-200/70 hover:bg-cream-50/5 hover:text-cream-50">{a("Voir le site public", "View public website")}</a>
           <button type="button" onClick={() => void handleLogout()} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-cream-200/80 hover:bg-cream-50/5 hover:text-cream-50">
             <LogOut className="h-4 w-4" /> {a("Déconnexion", "Sign out")}
           </button>
