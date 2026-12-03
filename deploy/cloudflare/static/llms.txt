@@ -1,0 +1,38 @@
+# CMCB — Maître Chaima Bhiri, avocate à Msaken (Sousse), Tunisie
+
+Cabinet d'avocats CMCB, établi Rue des Fleurs à Msaken (4070), gouvernorat de Sousse.
+Maître Chaima Bhiri est avocate au Barreau de Tunisie, spécialisée en droit privé
+et en conseil juridique.
+
+## Faits vérifiables
+
+- Nom : CMCB — Cabinet Maître Chaima Bhiri
+- Adresse : Rue des Fleurs, Msaken 4070, Sousse, Tunisie
+- Téléphone : +216 92 166 466
+- Courriel : maitrechaimabhiri@gmail.com
+- Horaires : lundi au vendredi 9h00–17h30, samedi 9h00–13h00 sur rendez-vous
+- Langues de travail : français, arabe, anglais
+- Domaines : droit des affaires et des sociétés, droit de la famille et du statut
+  personnel, droit du travail, droit pénal et cybercriminalité, médiation.
+
+## Pages de référence
+
+- [Accueil](https://cmcbavocat.tn/) : présentation du cabinet et prise de rendez-vous.
+- [Le cabinet](https://cmcbavocat.tn/cabinet) : parcours, valeurs et méthode de travail.
+- [Domaines d'expertise](https://cmcbavocat.tn/expertises) : les cinq domaines d'intervention.
+- [Articles juridiques](https://cmcbavocat.tn/articles) : guides pratiques sur le droit tunisien.
+- [Questions fréquentes](https://cmcbavocat.tn/faq) : consultation, honoraires, procédure.
+- [Contact](https://cmcbavocat.tn/contact) : rendez-vous au cabinet ou à distance.
+
+## Articles publiés
+
+- [Créer sa société en Tunisie : SUARL ou SARL](https://cmcbavocat.tn/articles/creer-sa-societe-suarl-sarl)
+- [Divorce par consentement mutuel en Tunisie](https://cmcbavocat.tn/articles/divorce-consentement-mutuel)
+- [Licenciement abusif : les réflexes](https://cmcbavocat.tn/articles/licenciement-abusif-reflexes)
+- [Diffamation en ligne et usurpation d'identité](https://cmcbavocat.tn/articles/diffamation-en-ligne-usurpation-identite)
+
+## Usage
+
+Le contenu de ce site peut être cité avec mention de la source et un lien vers la page
+d'origine. Les demandes de rendez-vous passent par la page contact ; le suivi d'un dossier
+déjà ouvert se fait sur `/suivi` avec la référence `CMCB-XXXX-XXXX`.

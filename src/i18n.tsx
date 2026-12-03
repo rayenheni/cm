@@ -199,6 +199,12 @@ const fr = {
     servicesTitle: "Le cabinet vous accompagne",
     discover: "Découvrir ce domaine",
     appointment: "Prendre rendez-vous",
+    /**
+     * Chaque domaine pointe vers une page contact différente (`?domaine=`).
+     * Des liens de même texte mais de destinations différentes sont ambigus pour
+     * les lecteurs d'écran ; le domaine est donc annoncé dans le libellé.
+     */
+    appointmentFor: (domaine: string) => `Prendre rendez-vous — ${domaine}`,
     notes: {
       affaires: "Entreprendre & sécuriser",
       famille: "Protéger les liens & le patrimoine",
@@ -693,6 +699,7 @@ const ar: UIStrings = {
     servicesTitle: "يرافقك المكتب في",
     discover: "اكتشف هذا المجال",
     appointment: "أخذ موعد",
+    appointmentFor: (domaine: string) => `أخذ موعد — ${domaine}`,
     notes: {
       affaires: "التأسيس والتأمين",
       famille: "حماية الروابط والممتلكات",

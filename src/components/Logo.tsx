@@ -9,6 +9,8 @@ export function Monogram({ className }: { className?: string }) {
   return (
     <img
       src={siteImages.url("monogram")}
+      srcSet={siteImages.srcSet("monogram")}
+      sizes={siteImages.sizes("monogram")}
       alt={siteImages.alt("monogram", "Monogramme CMCB")}
       width={290}
       height={290}

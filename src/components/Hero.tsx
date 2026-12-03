@@ -93,9 +93,13 @@ export function Hero() {
             <div className="absolute inset-0 overflow-hidden">
               <img
                 src={siteImages.url("portraitHome")}
+                srcSet={siteImages.srcSet("portraitHome")}
+                sizes={siteImages.sizes("portraitHome")}
                 alt={siteImages.alt("portraitHome", t.hero.portraitAlt)}
                 width={1536}
                 height={1664}
+                // Image du LCP : la charger en priorité réduit le délai d'affichage.
+                fetchPriority="high"
                 decoding="async"
                 className="absolute inset-0 h-full w-full object-cover object-[50%_40%]"
               />
@@ -162,9 +166,10 @@ export function Hero() {
                 className={cn("rise-in mt-12 flex max-w-lg items-center border-t border-sand-300/80 pt-7", lang === "ar" ? "gap-2 sm:gap-5" : "gap-4 sm:gap-9")}
                 style={{ ["--rise-delay" as string]: "540ms" }}
               >
-                {t.hero.stats.map((s, i) => (
-                  <div key={s.label} className={cn("flex min-w-0 items-center", lang === "ar" ? "gap-2 sm:gap-5" : "gap-4 sm:gap-9")}>
-                    {i > 0 && <span className="h-9 w-px shrink-0 bg-sand-400/70" aria-hidden="true" />}
+                {/* Un <dl> ne peut contenir que <dt>, <dd>, <script>, <template> ou <div>.
+                    Les séparateurs sont donc posés en CSS (::before), pas en <span>. */}
+                {t.hero.stats.map((s) => (
+                  <div key={s.label} className={cn("hero-stat flex min-w-0 items-center", lang === "ar" ? "gap-2 sm:gap-5" : "gap-4 sm:gap-9")}>
                     <div className="min-w-0">
                       <dt className="font-serif text-2xl leading-none font-semibold text-wine-700 sm:text-4xl">
                         <span dir="ltr" className="inline-block whitespace-nowrap">{s.value}</span>

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://agenticresourcediscovery.org/schema/ard-1.0.json",
+  "version": "1.0",
+  "publisher": {
+    "name": "CMCB — Cabinet Maître Chaima Bhiri",
+    "url": "https://cmcbavocat.tn/",
+    "type": "LegalService",
+    "contact": "maitrechaimabhiri@gmail.com",
+    "address": {
+      "streetAddress": "Rue des Fleurs",
+      "addressLocality": "Msaken",
+      "postalCode": "4070",
+      "addressRegion": "Sousse",
+      "addressCountry": "TN"
+    }
+  },
+  "resources": [
+    {
+      "id": "site",
+      "name": "Site du cabinet CMCB",
+      "url": "https://cmcbavocat.tn/",
+      "type": "website",
+      "description": "Présentation du cabinet, des domaines d'expertise et prise de rendez-vous.",
+      "languages": ["fr", "ar", "en"]
+    },
+    {
+      "id": "llms",
+      "name": "Guide pour les modèles de langage",
+      "url": "https://cmcbavocat.tn/llms.txt",
+      "type": "text/markdown",
+      "description": "Faits vérifiables sur le cabinet et liens vers les pages principales."
+    },
+    {
+      "id": "sitemap",
+      "name": "Plan du site",
+      "url": "https://cmcbavocat.tn/sitemap.xml",
+      "type": "application/xml",
+      "description": "Liste des pages indexables, avec leurs variantes linguistiques."
+    },
+    {
+      "id": "articles",
+      "name": "Articles juridiques",
+      "url": "https://cmcbavocat.tn/articles",
+      "type": "collection",
+      "description": "Guides pratiques sur le droit tunisien : sociétés, famille, travail, pénal."
+    },
+    {
+      "id": "contact",
+      "name": "Prise de rendez-vous",
+      "url": "https://cmcbavocat.tn/contact",
+      "type": "form",
+      "description": "Formulaire de demande de consultation, sans création de compte."
+    }
+  ]
+}

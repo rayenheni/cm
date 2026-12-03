@@ -209,6 +209,17 @@ ${alternates}
 
 writeFileSync(path.join(dist, 'sitemap.xml'), sitemap, 'utf8');
 
+/**
+ * `llms.txt` et `.well-known/ard.json` sont copiés par Vite depuis le dossier statique,
+ * mais Vite ignore les dossiers commençant par un point : on les écrit ici.
+ */
+try {
+  const { copyFileSync } = await import('node:fs');
+  copyFileSync(path.join(racine, 'deploy/cloudflare/static/.well-known/ard.json'), path.join(dist, '.well-known/ard.json'));
+} catch {
+  console.warn('[seo] ard.json non copié.');
+}
+
 // `robots.txt` est copié depuis deploy/cloudflare/static par Vite ; on vérifie sa présence.
 if (!existsSync(path.join(dist, 'robots.txt'))) {
   console.warn('[seo] robots.txt absent de dist/ — vérifier CMCB_STATIC_DIR.');
