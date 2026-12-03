@@ -1,6 +1,6 @@
 import { useAdminText, adminError } from './useAdminText';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken } from '@/lib/api';
+import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken, ApiError } from '@/lib/api';
 import type { AuthState } from '@/lib/api-types';
 import { Lock } from '@/components/Icons';
 import { Monogram } from '@/components/Logo';
@@ -23,12 +23,22 @@ export function AdminAuth({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    api<AuthState>('/auth/session', { signal: controller.signal }).then(state => {
-      setCsrfToken(state.csrfToken); setAuthed(state.authenticated);
-      // Déploiement Cloudflare : Cloudflare Access a déjà authentifié, il n'y a pas
-      // de mot de passe applicatif. On n'affiche donc jamais le formulaire.
-      setAccessMode(state.mode === 'access');
-    }).catch(err => { if (!controller.signal.aborted) setError(adminError(err)); })
+    api<AuthState>('/auth/session', { signal: controller.signal })
+      .then(state => {
+        setCsrfToken(state.csrfToken);
+        setAuthed(state.authenticated);
+        setAccessMode(state.mode === 'access');
+      })
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        // 401 = aucune session encore ouverte. Quand l'accès est délégué à Cloudflare
+        // Access, c'est la situation normale : le navigateur affiche le loader
+        // Cloudflare. On montre donc l'écran Access, jamais un formulaire de mot de
+        // passe qui n'existe pas dans ce déploiement.
+        const status = err instanceof ApiError ? err.status : 0;
+        if (status === 401) { setAccessMode(true); setError(''); }
+        else setError(adminError(err));
+      })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     const expired = () => { setAuthed(false); clearSession(); setError(a("Votre session a expiré. Reconnectez-vous.", "Your session has expired. Please sign in again.")); };
     const signedOut = () => { setAuthed(false); setError(''); };
@@ -106,7 +116,6 @@ export function AdminAuth({ children }: { children: ReactNode }) {
             <button type="submit" disabled={loading || !email || !password} className="mt-6 w-full cursor-pointer btn-wine w-full disabled:cursor-wait">{loading ? a("Vérification…", "Checking…") : a("Se connecter", "Sign in")}</button>
           </form>
         </div>
-        <p className="mt-6 text-center text-xs leading-relaxed text-ink-600">{a("Accès réservé. Premier lancement : créez votre compte avec la commande ", "Restricted access. On first launch, create your account with ")}<code>npm run admin:create</code>{a(" sur le serveur.", " on the server.")}</p>
         <a href="#/" className="mt-4 block text-center text-sm text-wine-700 hover:underline">{a("Retour au site", "Return to the website")}</a>
       </div>
     </div>

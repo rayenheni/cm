@@ -270,11 +270,13 @@ describe('authentification par Cloudflare Access', () => {
     const data = await res.json() as { authenticated: boolean; mode?: string; csrfToken: unknown };
     assert.equal(res.status, 200);
     assert.equal(data.authenticated, true);
-    assert.equal(data.mode, 'access');
+    // DEV_INSECURE_AUTH court-circuite Access : aucun team domain n'est configuré,
+    // le mode doit donc refléter la réalité ('password') et non une valeur figée.
+    assert.equal(data.mode, 'password');
     assert.equal(data.csrfToken, null);
   });
 
-  test('sans jeton, le refus nomme la cause : Access absent', async () => {
+  test('sans jeton, le refus nomme la cause : aucune session', async () => {
     const strict = new Miniflare({
       modules: true, script, compatibilityDate: '2026-08-06',
       d1Databases: ['DB'], r2Buckets: ['MEDIA'],
@@ -284,10 +286,10 @@ describe('authentification par Cloudflare Access', () => {
     const body = await res.json() as { mode?: string; error: { code: string; hint?: string } };
     assert.equal(res.status, 401);
     assert.equal(body.mode, 'access');
-    // Le code nomme la cause : aucune application Access ne couvre l'adresse,
-    // donc la requête arrive sans en-tête Cf-Access-Jwt-Assertion.
-    assert.equal(body.error.code, 'access_not_configured');
-    assert.match(body.error.hint ?? '', /Cloudflare Access/);
+    // Requête sans en-tête Cf-Access-Jwt-Assertion : aucune session ouverte.
+    // C'est distinct de « Access absent de la configuration ».
+    assert.equal(body.error.code, 'session_missing');
+    assert.match(body.error.hint ?? '', /session Cloudflare Access/);
     await strict.dispose();
   });
 
@@ -299,7 +301,7 @@ describe('authentification par Cloudflare Access', () => {
     });
     const res = await strict.dispatchFetch('https://api.cmcbavocat.tn/api/admin/dashboard', { headers: { Origin: SITE } });
     assert.equal(res.status, 401);
-    assert.equal((await res.json() as { error: { code: string } }).error.code, 'access_not_configured');
+    assert.equal((await res.json() as { error: { code: string } }).error.code, 'session_missing');
     await strict.dispose();
   });
 });

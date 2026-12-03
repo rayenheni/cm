@@ -97,12 +97,13 @@ interface AccessIdentity { sub: string; email: string | null }
 type AccessFailure =
   | 'access_not_configured'   // aucune application Access ne protège cette adresse
   | 'token_invalid'           // en-tête présent mais JWT rejeté (signature, exp, aud, e-mail)
-  | 'team_domain_missing';    // secret ACCESS_TEAM_DOMAIN absent du Worker
+  | 'team_domain_missing'     // secret ACCESS_TEAM_DOMAIN absent du Worker
+  | 'session_missing';        // aucune session Access active (situation normale)
 
 async function accessIdentityDetailed(request: Request, env: Env): Promise<{ identity: AccessIdentity | null; reason?: AccessFailure }> {
   if (env.DEV_INSECURE_AUTH === 'true') return { identity: { sub: 'dev', email: 'dev@localhost' } };
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token) return { identity: null, reason: 'access_not_configured' };
+  if (!token) return { identity: null, reason: 'session_missing' };
   const denied: { identity: null; reason: AccessFailure } = { identity: null, reason: 'token_invalid' };
   // Le team domain est indispensable (il porte les clés de signature).
   // L'AUD ne l'est pas : on peut le remplacer par une liste d'adresses autorisées.
@@ -172,6 +173,8 @@ function accessHint(reason: string): string | undefined {
       return "Aucune application Cloudflare Access ne protège cette adresse : la requête arrive sans jeton d'identité. Vérifiez Zero Trust > Access > Applications (destination = ce domaine).";
     case 'team_domain_missing':
       return "Le secret ACCESS_TEAM_DOMAIN n'est pas défini sur le Worker : impossible de vérifier la signature du jeton.";
+    case 'session_missing':
+      return "Aucune session Cloudflare Access active. La page va vous proposer de vous connecter.";
     case 'token_invalid':
       return "Un jeton Access a bien été reçu mais il est refusé (signature, expiration, ou adresse absente de ACCESS_ALLOWED_EMAIL).";
     default:
@@ -182,9 +185,16 @@ function accessHint(reason: string): string | undefined {
 /** 401 enrichi du mode `access` : le client affiche l'écran Cloudflare, pas un mot de passe. */
 function unauthenticated(reason = 'UNAUTHENTICATED'): Response {
   const hint = accessHint(reason);
+  // `mode` décrit la CAUSE RÉELLE, jamais une valeur figée : le client choisit
+  // entre l'écran Access et un formulaire de mot de passe d'après ce champ.
+  const accessHandlesLogin = reason === 'session_missing'
+    || reason === 'access_not_configured'
+    || reason === 'token_invalid'
+    || reason === 'team_domain_missing';
   return json({
     error: { code: reason, message: 'Connexion requise.', ...(hint ? { hint } : {}) },
-    authenticated: false, user: null, csrfToken: null, mode: 'access',
+    authenticated: false, user: null, csrfToken: null,
+    mode: accessHandlesLogin ? 'access' : 'password',
   }, 401);
 }
 
@@ -493,8 +503,10 @@ async function handle(request: Request, env: Env): Promise<Response> {
     const who: AdminUser = { id: 1, email: identity.email ?? 'admin' };
 
     if (path === '/api/auth/session' && method === 'GET') {
-      // `mode: 'access'` évite d'afficher un formulaire de mot de passe qui n'existe pas.
-      return json({ authenticated: true, user: who, csrfToken: null, mode: 'access' }, 200, cors);
+      // `mode` reflète la configuration réelle : avec Access, il n'existe aucun mot
+      // de passe applicatif ; sans Access, le formulaire classique reste possible.
+      return json({ authenticated: true, user: who, csrfToken: null,
+                    mode: env.ACCESS_TEAM_DOMAIN ? 'access' : 'password' }, 200, cors);
     }
     if (path === '/api/auth/logout' && method === 'POST') {
       // La session est un cookie Access : la suppression passe par l'écran Cloudflare.

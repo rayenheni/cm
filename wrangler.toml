@@ -12,6 +12,31 @@ name = "cmcb-api"
 main = "worker/index.ts"
 compatibility_date = "2026-08-06"
 
+# Compte Cloudflare qui héberge ce Worker. Explicite pour que les domaines
+# personnalisés soient créés sur le bon compte, même si le jeton en voit plusieurs.
+account_id = "489bede0441c730f2face036421b8a24"
+
+# Adresses de l'API — le domaine est hébergé chez Cloudflare (NS = Cloudflare).
+#
+#   api.cmcbavocat.tn        PUBLIC  : articles, formulaire, suivi. AUCUN Access ici,
+#                              sinon les visiteurs devraient se connecter pour lire.
+#   api-admin.cmcbavocat.tn  PRIVÉ   : administration uniquement. Cloudflare Access
+#                              protège CETTE adresse (elle finit par -admin, donc
+#                              l'application Access doit être *api-admin*, pas *).
+#
+# ATTENTION : ce bloc doit rester AVANT toute section [table] ([observability],
+# [[d1_databases]], [vars]…). Placé après, TOML le range dans la dernière section :
+# il devient une simple variable, wrangler n'en crée aucun domaine, et rien
+# n'apparaît en DNS. C'est l'erreur qui a fait échouer le premier déploiement.
+#
+# Une route « custom_domain » crée elle-même l'enregistrement DNS et le certificat,
+# en mode proxifié (nuage orange). Ne PAS la basculer en « DNS only ».
+routes = [
+  { pattern = "api.cmcbavocat.tn", custom_domain = true },
+  { pattern = "api-admin.cmcbavocat.tn", custom_domain = true },
+]
+
+
 # Pas de nodejs_compat : le Worker n'utilise que les API Web standard
 # (crypto.subtle, fetch, atob/btoa). C'est ce qui le garde sous les 10 ms de CPU.
 
@@ -39,23 +64,3 @@ ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.
 # ACCESS_ALLOWED_EMAIL = "maitrechaimabhiri@gmail.com"
 # ACCESS_AUD           = "64 caracteres hexadecimaux"
 # ACCESS_SUB_SHA256    = "..."  # durcissement facultatif
-
-# Adresses de l'API — le domaine est hébergé chez Cloudflare (NS = Cloudflare).
-#
-#   api.cmcbavocat.tn        PUBLIC  : articles, formulaire, suivi. AUCUN Access ici,
-#                              sinon les visiteurs devraient se connecter pour lire.
-#   api-admin.cmcbavocat.tn  PRIVÉ   : administration uniquement. Cloudflare Access
-#                              protège CETTE adresse (elle finit par -admin, donc
-#                              l'application Access doit être *api-admin*, pas *).
-#
-# Une route « custom_domain » crée elle-même l'enregistrement DNS et le certificat :
-# Cloudflare le place en mode proxifié (nuage orange) et c'est indispensable — le
-# trafic doit passer par le edge pour que le Worker s'exécute. Ne PAS basculer ces
-# enregistrements en « DNS only » (nuage gris) : la route cesserait de fonctionner.
-#
-# L'ancienne adresse https://cmcb-api.<compte>.workers.dev reste servie par défaut ;
-# elle n'est plus utilisée par le site.
-routes = [
-  { pattern = "api.cmcbavocat.tn", custom_domain = true },
-  { pattern = "api-admin.cmcbavocat.tn", custom_domain = true },
-]
