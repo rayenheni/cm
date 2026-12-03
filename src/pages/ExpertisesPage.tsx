@@ -1,5 +1,5 @@
 import { IMAGES } from "@/data/content";
-import { useDocumentTitle } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { useT } from "@/i18n";
 import { Reveal } from "@/components/Reveal";
 import { CtaBand, PageHeader } from "@/components/Blocks";
@@ -7,7 +7,7 @@ import { PracticeExplorer } from "@/components/PracticeExplorer";
 
 export function ExpertisesPage() {
   const t = useT();
-  useDocumentTitle(t.expertises.docTitle);
+  useSeo();
 
   return (
     <>

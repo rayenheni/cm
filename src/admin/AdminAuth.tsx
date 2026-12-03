@@ -89,7 +89,7 @@ export function AdminAuth({ children }: { children: ReactNode }) {
             {a("L’accès est géré par Cloudflare Access : reconnectez-vous avec le compte autorisé.",
                "Access is managed by Cloudflare Access: sign in again with the allowed account.")}
           </p>
-          <a href="#/" className="mt-5 block text-sm text-wine-700 hover:underline">
+          <a href="/" className="mt-5 block text-sm text-wine-700 hover:underline">
             {a("Retour au site", "Return to the website")}
           </a>
         </div>
@@ -116,7 +116,7 @@ export function AdminAuth({ children }: { children: ReactNode }) {
             <button type="submit" disabled={loading || !email || !password} className="mt-6 w-full cursor-pointer btn-wine w-full disabled:cursor-wait">{loading ? a("Vérification…", "Checking…") : a("Se connecter", "Sign in")}</button>
           </form>
         </div>
-        <a href="#/" className="mt-4 block text-center text-sm text-wine-700 hover:underline">{a("Retour au site", "Return to the website")}</a>
+        <a href="/" className="mt-4 block text-center text-sm text-wine-700 hover:underline">{a("Retour au site", "Return to the website")}</a>
       </div>
     </div>
   );

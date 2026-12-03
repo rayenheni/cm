@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { cn } from "@/utils/cn";
 import { useCabinet, useFaqCategories, useT } from "@/i18n";
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { jsonLdFaq, useSeo } from "@/lib/seo";
 import { Reveal } from "@/components/Reveal";
 import { CtaBand, FaqAccordion, PageHeader } from "@/components/Blocks";
 import { ArrowRight, Phone, Search, WhatsApp } from "@/components/Icons";
@@ -19,7 +20,8 @@ export function FaqPage() {
   const t = useT();
   const cabinet = useCabinet();
   const faqCategories = useFaqCategories();
-  useDocumentTitle(t.faq.docTitle);
+  const allFaqs = faqCategories.flatMap((c) => c.items);
+  useSeo({ donnees: [jsonLdFaq(allFaqs)] });
   const [active, setActive] = useState("all");
   const [query, setQuery] = useState("");
 

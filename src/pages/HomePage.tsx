@@ -1,5 +1,6 @@
 import { useArticleFeed } from '@/lib/useArticles';
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { jsonLdFaq, useSeo } from "@/lib/seo";
 import { useAllFaqs, useCabinet, useCabinetAr, useLang, useT } from "@/i18n";
 import { useSiteImages } from "@/components/SiteImages";
 import { Hero } from "@/components/Hero";
@@ -18,8 +19,8 @@ export function HomePage() {
   const cabinetAr = useCabinetAr();
   const { articles, loading, error, refresh } = useArticleFeed();
   const allFaqs = useAllFaqs();
-  useDocumentTitle();
-  const [featured, ...others] = articles;
+  useSeo({ donnees: [jsonLdFaq(allFaqs.slice(0, 8))], filAriane: "Accueil" });
+    const [featured, ...others] = articles;
   const signature = lang === "ar" ? cabinetAr.lawyerShort : "Chaima Bhiri";
 
   return (

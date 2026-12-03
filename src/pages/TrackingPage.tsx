@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { useDocumentTitle, useRoute } from "@/router";
+import { useRoute } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { useCabinet, useT } from "@/i18n";
 import { cn } from "@/utils/cn";
 import { PageHeader } from "@/components/Blocks";
@@ -20,7 +21,7 @@ export function TrackingPage() {
   const t = useT();
   const cabinet = useCabinet();
   const route = useRoute();
-  useDocumentTitle(t.track.docTitle);
+  useSeo({ titre: t.track.docTitle, noindex: true });
   const [code, setCode] = useState(normalizeCode(route.query.get("ref") ?? ""));
   const [result, setResult] = useState<ReservationTracking | null>(null);
   const [error, setError] = useState("");

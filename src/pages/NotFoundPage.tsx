@@ -1,4 +1,5 @@
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { useExpertises, useT } from "@/i18n";
 import { Monogram } from "@/components/Logo";
 import { ArrowRight } from "@/components/Icons";
@@ -6,7 +7,7 @@ import { ArrowRight } from "@/components/Icons";
 export function NotFoundPage() {
   const t = useT();
   const expertises = useExpertises();
-  useDocumentTitle(t.notFound.docTitle);
+  useSeo({ titre: t.notFound.docTitle, noindex: true });
   return (
     <section className="relative overflow-hidden py-28">
       <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 font-serif text-[16rem] leading-none font-bold text-wine-600/10 select-none" aria-hidden="true">

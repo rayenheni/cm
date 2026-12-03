@@ -1,4 +1,5 @@
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
+import { useSeo } from "@/lib/seo";
 import { useCabinet, useLang, useT } from "@/i18n";
 import { Reveal } from "@/components/Reveal";
 import { PageHeader } from "@/components/Blocks";
@@ -11,7 +12,7 @@ export function LegalPage({ variant }: { variant: "mentions" | "privacy" }) {
   const isFr = lang === "fr";
   const isEn = lang === "en";
   const title = isMentions ? t.legal.mentionsTitle : t.legal.privacyTitle;
-  useDocumentTitle(title);
+  useSeo({ titre: title, filAriane: title });
 
   const fill = (text: string) =>
     text

@@ -1,10 +1,11 @@
 import { IMAGES } from "@/data/content";
-import { Link, useDocumentTitle } from "@/router";
+import { Link } from "@/router";
 import { useAudiences, useCabinet, useLang, useT, useValues } from "@/i18n";
 import { Reveal } from "@/components/Reveal";
 import { useSiteImages } from "@/components/SiteImages";
 import { CtaBand, MethodSection, PageHeader, SectionHeading } from "@/components/Blocks";
 import { ArrowRight, Check, Compass, Handshake, ICON_MAP, LinkedIn, MapPin, Quote, Shield } from "@/components/Icons";
+import { useSeo } from "@/lib/seo";
 
 const MOTTO_ICONS = [Compass, Shield, Handshake];
 
@@ -15,7 +16,7 @@ export function CabinetPage() {
   const siteImages = useSiteImages();
   const values = useValues();
   const audiences = useAudiences();
-  useDocumentTitle(t.cabinet.docTitle);
+  useSeo();
 
   return (
     <>
