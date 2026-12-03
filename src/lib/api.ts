@@ -7,6 +7,15 @@ export class ApiError extends Error {
  * Empty means same origin: the Express server, Vite dev and Netlify all use that.
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
+/**
+ * Origin des appels d'administration. Cloudflare Access doit être posé sur une adresse
+ * que les visiteurs n'utilisent jamais : sinon la lecture publique des articles
+ * demanderait une connexion. Les deux origines sont donc distinctes en production.
+ */
+export const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE ?? '').replace(/\/+$/, '') || API_BASE;
+/** Vrai si la requête touche une route réservée à l'administration. */
+const isAdminPath = (path: string): boolean =>
+  path.startsWith('/admin') || path.startsWith('/auth/login') || path.startsWith('/auth/logout') || path.startsWith('/auth/password');
 /** Absolute URL for an uploaded file (/media/…) served by the API host. */
 export function mediaUrl(path: string): string {
   return path.startsWith('/media/') ? `${API_BASE}${path}` : path;
@@ -19,11 +28,14 @@ export function isEmbeddedPreview(): boolean { try { return window.self !== wind
 export function setCsrfToken(token: string | null): void { csrfToken = token; }
 export async function api<T>(path: string, options: { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
   const method = options.method ?? 'GET';
+  // `/auth/session` est public (il sert à savoir si l'on est connecté) : il reste sur
+  // l'origin publique, pour que l'écran de connexion s'affiche même sans jeton Access.
+  const base = isAdminPath(path) ? ADMIN_API_BASE : API_BASE;
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}/api${path}`, {
+    response = await fetch(`${base}/api${path}`, {
       // Split deployment: session cookies are cross-site but first-party to the API host.
-      method, credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store', signal: options.signal,
+      method, credentials: base ? 'include' : 'same-origin', cache: 'no-store', signal: options.signal,
       headers: { ...(sessionToken ? { Authorization: `Bearer ${sessionToken}`, 'X-CMCB-Session': sessionToken } : {}), ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(method !== 'GET' && csrfToken ? { 'X-CSRF-Token': csrfToken } : {}), ...options.headers },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
