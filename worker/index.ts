@@ -33,6 +33,19 @@ export interface Env {
   DEV_INSECURE_AUTH?: string;
   /** E-mails désactivés par décision : l'admin affiche l'état « non configuré ». */
   EMAIL_DISABLED?: string;
+  /**
+   * Secret HMAC des sessions et de l'empreinte des tentatives de connexion.
+   * Absent : `ACCESS_TEAM_DOMAIN` sert de repli.
+   */
+  SESSION_SECRET?: string;
+  /** `true` : Access reste prioritaire si son application couvre bien l'adresse. */
+  USE_ACCESS?: string;
+  /** Adresse créée par `npm run admin:create` (e-mail + mot de passe dans D1). */
+  ADMIN_EMAIL?: string;
+  /** Empreinte PBKDF2 du mot de passe ; jamais le mot de passe lui-même. */
+  ADMIN_PASSWORD_HASH?: string;
+  /** Domaine du cookie de session, ex. « .cmcbavocat.tn » pour couvrir site et API. */
+  SESSION_COOKIE_DOMAIN?: string;
 }
 
 /* ------------------------------------------------------------------ HTTP ---- */
@@ -160,10 +173,102 @@ async function accessIdentityDetailed(request: Request, env: Env): Promise<{ ide
   return { identity: { sub: claims.sub, email: claims.email ?? null } };
 }
 
-async function requireIdentity(request: Request, env: Env): Promise<AccessIdentity> {
-  const { identity, reason } = await accessIdentityDetailed(request, env);
-  if (!identity) throw new HttpError(401, reason ?? 'UNAUTHENTICATED', 'Connexion requise.');
-  return identity;
+/* ------------------------------------------------- connexion e-mail + mot de passe -- */
+
+/**
+ * Une instance Worker ne peut pas dépasser 10 ms de CPU. PBKDF2 coûte ~10 ms à
+ * 50 000 itérations : au-delà, la requête est tuée (erreur 1102) avant d'avoir
+ * répondu. On plafonne donc le coût, et la limitation de tentatives compense.
+ */
+const PBKDF2_ITERATIONS_MAX = 50_000;
+const SESSION_MINUTES = 8 * 60;
+const LOGIN_MAX_ATTEMPTS = 10;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+
+const base64url = (bytes: ArrayBuffer): string =>
+  btoa(String.fromCharCode(...new Uint8Array(bytes)))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function sessionKey(env: Env): string {
+  const secret = env.SESSION_SECRET ?? env.ACCESS_TEAM_DOMAIN;
+  if (!secret) throw new HttpError(500, 'SESSION_SECRET_MISSING',
+    'Le secret SESSION_SECRET doit être défini : npx wrangler secret put SESSION_SECRET');
+  return secret;
+}
+
+export function encodePasswordHash(iterations: number, salt: ArrayBuffer, derived: ArrayBuffer): string {
+  return `pbkdf2$${iterations}$${hex(salt)}$${hex(derived)}`;
+}
+
+/** Vérifie un mot de passe. `timingSafeEqual` n'existe pas ici : la comparaison reste à temps constant. */
+export async function verifyAdminPassword(password: string, encoded: string, env: Env): Promise<boolean> {
+  const [scheme, rawIterations, saltHex, expectedHex] = encoded.split('$');
+  if (scheme !== 'pbkdf2' || !rawIterations || !saltHex || !expectedHex) return false;
+  const iterations = Math.min(Number(rawIterations), PBKDF2_ITERATIONS_MAX);
+  const salt = Uint8Array.from(saltHex.match(/.{2}/g) ?? [], b => parseInt(b, 16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const derived = hex(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, expectedHex.length * 4));
+  let diff = derived.length ^ expectedHex.length;
+  for (let i = 0; i < derived.length; i += 1) diff |= derived.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+  return diff === 0 && sessionKey(env).length > 0;
+}
+
+/** Empreinte HMAC : le sel du secret empêche de rejouer un jeton volé dans la base. */
+async function hmac(env: Env, value: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(sessionKey(env)),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value)));
+}
+
+function readCookie(request: Request, name: string): string | undefined {
+  const header = request.headers.get('Cookie');
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const [key, ...rest] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(rest.join('='));
+  }
+  return undefined;
+}
+
+interface AdminSession { adminId: number; email: string; csrfToken: string }
+
+/** Session lue dans le cookie `cmcb_session`, validée en base et non expirée. */
+async function readSession(request: Request, env: Env): Promise<AdminSession | undefined> {
+  const token = readCookie(request, 'cmcb_session');
+  if (!token) return undefined;
+  const row = await env.DB.prepare(
+    `SELECT s.csrf_token, s.expires_at, a.id, a.email
+       FROM sessions s JOIN admins a ON a.id = s.admin_id
+      WHERE s.token_hash = ?`,
+  ).bind(await hmac(env, token)).first<{ csrf_token: string; expires_at: number; id: number; email: string }>();
+  if (!row || row.expires_at < Date.now()) return undefined;
+  return { adminId: row.id, email: row.email, csrfToken: row.csrf_token };
+}
+
+/** Cookie de session. `SameSite=None` est indispensable : le site et l'API sont deux origines. */
+function sessionCookie(env: Env, token: string, maxAgeSeconds: number): string {
+  const parts = [
+    `cmcb_session=${token}`, 'Path=/', 'HttpOnly', 'Secure', 'SameSite=None', `Max-Age=${maxAgeSeconds}`,
+  ];
+  // `Domain` partagé entre le site et l'API pour que le cookie circule d'une origine à l'autre.
+  const domain = env.SESSION_COOKIE_DOMAIN;
+  if (domain) parts.push(`Domain=${domain}`);
+  return parts.join('; ');
+}
+
+/** Limitation par compte, persistée : 10 essais par 15 minutes. */
+async function loginAttempts(env: Env, email: string): Promise<number> {
+  const now = Date.now();
+  const key = `login:${await hmac(env, email.toLowerCase())}`;
+  const row = await env.DB.prepare(
+    `INSERT INTO rate_limits (key,hits,reset_at) VALUES (?,1,?)
+     ON CONFLICT(key) DO UPDATE SET
+       hits = CASE WHEN reset_at <= ? THEN 1 ELSE hits + 1 END,
+       reset_at = CASE WHEN reset_at <= ? THEN ? ELSE reset_at END
+     RETURNING hits`,
+  ).bind(key, now + LOGIN_WINDOW_MS, now, now, now + LOGIN_WINDOW_MS).first<{ hits: number }>();
+  return row?.hits ?? 0;
 }
 
 /** Message actionnable : dire quoi corriger plutôt que « connexion requise ». */
@@ -185,10 +290,10 @@ function accessHint(reason: string): string | undefined {
 /** 401 enrichi du mode `access` : le client affiche l'écran Cloudflare, pas un mot de passe. */
 function unauthenticated(reason = 'UNAUTHENTICATED'): Response {
   const hint = accessHint(reason);
-  // `mode` décrit la CAUSE RÉELLE, jamais une valeur figée : le client choisit
-  // entre l'écran Access et un formulaire de mot de passe d'après ce champ.
-  const accessHandlesLogin = reason === 'session_missing'
-    || reason === 'access_not_configured'
+  // `mode` pilote l'écran affiché. L'absence de session n'est pas une panne :
+  // c'est l'état normal avant connexion, donc le formulaire e-mail + mot de passe.
+  // Cloudflare Access, s'il est activé, se signale par un jeton refusé.
+  const accessHandlesLogin = reason === 'access_not_configured'
     || reason === 'token_invalid'
     || reason === 'team_domain_missing';
   return json({
@@ -492,31 +597,92 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
 
   /* -------------------------------- admin -------------------------------- */
+  /* ------------------------------ administration ------------------------------ */
+  // Deux modes de protection, dans cet ordre :
+  //   1. Cloudflare Access (optionnel) — si un jeton est effectivement présent ET
+  //      vérifié, il fait foi : plus strict, rien à saisir ;
+  //   2. e-mail + mot de passe — identité stockée dans D1, session par cookie.
+  // Access n'est PAS obligatoire : l'administration doit rester utilisable sans lui.
   if (path.startsWith('/api/admin') || path.startsWith('/api/auth')) {
-    // Cloudflare Access a déjà authentifié ; on vérifie le JWT pour l'autorisation.
-    let identity: AccessIdentity;
-    try { identity = await requireIdentity(request, env); }
-    catch (error) {
-      if (error instanceof HttpError && error.status === 401) return unauthenticated(error.code);
-      throw error;
-    }
-    const who: AdminUser = { id: 1, email: identity.email ?? 'admin' };
+    const accessIdentity = await accessIdentityDetailed(request, env).catch(() => ({ identity: null }));
+    const viaAccess: AdminUser | null = accessIdentity.identity
+      ? { id: 1, email: accessIdentity.identity.email ?? 'admin' }
+      : null;
 
+    /* --- routes publiques de l'administration (elles donnent l'état) --- */
     if (path === '/api/auth/session' && method === 'GET') {
-      // `mode` reflète la configuration réelle : avec Access, il n'existe aucun mot
-      // de passe applicatif ; sans Access, le formulaire classique reste possible.
-      return json({ authenticated: true, user: who, csrfToken: null,
-                    mode: env.ACCESS_TEAM_DOMAIN ? 'access' : 'password' }, 200, cors);
-    }
-    if (path === '/api/auth/logout' && method === 'POST') {
-      // La session est un cookie Access : la suppression passe par l'écran Cloudflare.
-      return json({ ok: true, logoutUrl: '/cdn-cgi/access/logout' }, 200, cors);
+      if (viaAccess) {
+        return json({ authenticated: true, user: viaAccess, csrfToken: null, mode: 'access' }, 200, cors);
+      }
+      const session = await readSession(request, env);
+      if (!session) return unauthenticated('session_missing');
+      return json({
+        authenticated: true,
+        user: { id: session.adminId, email: session.email },
+        csrfToken: session.csrfToken,
+        mode: 'password',
+      }, 200, cors);
     }
     if (path === '/api/auth/login' && method === 'POST') {
-      return json({ authenticated: true, user: who, csrfToken: null }, 200, cors);
+      if (viaAccess) return json({ authenticated: true, user: viaAccess, csrfToken: null, mode: 'access' }, 200, cors);
+      const { email, password } = (await body(z.strictObject({
+        email: z.string().trim().toLowerCase().email(),
+        password: z.string().min(1).max(128),
+      }))) as { email: string; password: string };
+
+      if (await loginAttempts(env, email) > LOGIN_MAX_ATTEMPTS) {
+        throw new HttpError(429, 'RATE_LIMITED', 'Trop de tentatives. Réessayez dans 15 minutes.');
+      }
+
+      const row = await env.DB.prepare('SELECT id, email, password_hash FROM admins WHERE email = ?')
+        .bind(email).first<{ id: number; email: string; password_hash: string }>();
+      // La dérivation s'exécute même pour un compte inconnu : le temps de réponse
+      // ne doit pas révéler quelles adresses existent.
+      const stored = row?.password_hash
+        ?? `pbkdf2$${PBKDF2_ITERATIONS_MAX}$${'00'.repeat(16)}$${'00'.repeat(32)}`;
+      const valid = await verifyAdminPassword(password, stored, env);
+      if (!row || !valid) {
+        throw new HttpError(401, 'INVALID_CREDENTIALS', 'Adresse e-mail ou mot de passe incorrect.');
+      }
+
+      const token = base64url(crypto.getRandomValues(new Uint8Array(32)).buffer);
+      const csrfToken = base64url(crypto.getRandomValues(new Uint8Array(16)).buffer);
+      const expiresAt = Date.now() + SESSION_MINUTES * 60_000;
+      await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(Date.now()).run();
+      await env.DB.prepare('INSERT INTO sessions (token_hash,admin_id,csrf_token,expires_at) VALUES (?,?,?,?)')
+        .bind(await hmac(env, token), row.id, csrfToken, expiresAt).run();
+      return json(
+        { authenticated: true, user: { id: row.id, email: row.email }, csrfToken, sessionToken: token, mode: 'password' },
+        200,
+        { ...cors, 'Set-Cookie': sessionCookie(env, token, SESSION_MINUTES * 60) },
+      );
+    }
+    if (path === '/api/auth/logout' && method === 'POST') {
+      const token = readCookie(request, 'cmcb_session');
+      if (token) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await hmac(env, token)).run();
+      return json({ ok: true }, 200, { ...cors, 'Set-Cookie': sessionCookie(env, '', 0) });
+    }
+
+    /* --- à partir d'ici, une identité est obligatoire --- */
+    let who: AdminUser;
+    let csrfRequired: string | null;
+    if (viaAccess) {
+      who = viaAccess;
+      csrfRequired = null;          // Access a déjà authentifié la requête
+    } else {
+      const session = await readSession(request, env);
+      if (!session) return unauthenticated('session_missing');
+      who = { id: session.adminId, email: session.email };
+      csrfRequired = session.csrfToken;
+    }
+    // `identity.sub` sert de clé de limitation aux routes d'écriture.
+    const identity = { sub: `admin:${who.id}` };
+    const write = !['GET', 'HEAD'].includes(method);
+    if (csrfRequired && write && request.headers.get('X-CSRF-Token') !== csrfRequired) {
+      throw new HttpError(403, 'CSRF_REJECTED', 'Jeton de session invalide. Rechargez la page.');
     }
     if (path === '/api/auth/password' && method === 'POST') {
-      throw new HttpError(400, 'MANAGED_BY_ACCESS', 'Le mot de passe est géré par Cloudflare Access (compte Google/e-mail).');
+      throw new HttpError(400, 'NOT_SUPPORTED', 'Le changement de mot de passe se fait avec npm run admin:create.');
     }
     if (path === '/api/admin/system' && method === 'GET') {
       return json({ smtpConfigured: false, emailsDisabled: true, storage: 'cloudflare-d1+r2', sessionHours: 24 }, 200, cors);

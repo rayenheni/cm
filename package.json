@@ -10,7 +10,7 @@
     "start": "NODE_ENV=production node build/server/index.js",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.worker.json",
     "test": "tsx --test tests/*.test.ts",
-    "admin:create": "tsx server/admin-cli.ts",
+    "admin:create": "tsx scripts/admin-create.ts",
     "seed:export": "tsx scripts/export-seed.ts",
     "db:backup": "tsx server/backup-cli.ts",
     "test:browser": "node tests/browser/smoke.mjs",

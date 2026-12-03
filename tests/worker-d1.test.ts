@@ -265,18 +265,17 @@ describe('articles en écriture', () => {
 });
 
 describe('authentification par Cloudflare Access', () => {
-  test('la session annonce le mode Access (pas de mot de passe côté client)', async () => {
+  test('la session annonce le mode Access quand une identité est déléguée', async () => {
     const res = await api('/api/auth/session');
     const data = await res.json() as { authenticated: boolean; mode?: string; csrfToken: unknown };
     assert.equal(res.status, 200);
     assert.equal(data.authenticated, true);
-    // DEV_INSECURE_AUTH court-circuite Access : aucun team domain n'est configuré,
-    // le mode doit donc refléter la réalité ('password') et non une valeur figée.
-    assert.equal(data.mode, 'password');
+    // DEV_INSECURE_AUTH fournit une identité : Access fait foi, sans mot de passe.
+    assert.equal(data.mode, 'access');
     assert.equal(data.csrfToken, null);
   });
 
-  test('sans jeton, le refus nomme la cause : aucune session', async () => {
+  test('sans jeton ni session, le formulaire mot de passe reste le mode par défaut', async () => {
     const strict = new Miniflare({
       modules: true, script, compatibilityDate: '2026-08-06',
       d1Databases: ['DB'], r2Buckets: ['MEDIA'],
@@ -285,11 +284,10 @@ describe('authentification par Cloudflare Access', () => {
     const res = await strict.dispatchFetch('https://api.cmcbavocat.tn/api/admin/dashboard', { headers: { Origin: SITE } });
     const body = await res.json() as { mode?: string; error: { code: string; hint?: string } };
     assert.equal(res.status, 401);
-    assert.equal(body.mode, 'access');
-    // Requête sans en-tête Cf-Access-Jwt-Assertion : aucune session ouverte.
-    // C'est distinct de « Access absent de la configuration ».
+    // Access est configuré mais n'a rien envoyé : ce n'est pas une panne, c'est
+    // simplement « pas encore connecté ». On ne bascule pas sur l'écran Access.
+    assert.equal(body.mode, 'password');
     assert.equal(body.error.code, 'session_missing');
-    assert.match(body.error.hint ?? '', /session Cloudflare Access/);
     await strict.dispose();
   });
 
