@@ -51,7 +51,7 @@ function PracticeContent({ expertise, detailed }: { expertise: Expertise; detail
             {t.explorer.discover} <ArrowRight className="h-4 w-4" />
           </Link>
           <Link to={`/contact?domaine=${expertise.id}`} className="practice-explorer__contact">
-            {t.explorer.appointment}
+            {t.explorer.appointmentFor(expertise.shortTitle)}
           </Link>
         </div>
       </div>

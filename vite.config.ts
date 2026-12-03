@@ -17,6 +17,12 @@ export default defineConfig({
       ? path.resolve(__dirname, "deploy/netlify/static")
       : "public",
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
+  build: {
+    // Par défaut, Vite transforme en base64 toute image de moins de 4 Kio et l'inline
+    // dans le JavaScript : elle n'est alors ni cachable séparément, ni compressible
+    // avec le reste. On abaisse le seuil pour que les petites images restent des fichiers.
+    assetsInlineLimit: 2048,
+  },
   server: {
     host: "0.0.0.0",
     allowedHosts: true,

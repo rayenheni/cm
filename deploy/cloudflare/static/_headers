@@ -3,6 +3,10 @@
 
 /*
   X-Content-Type-Options: nosniff
+  # HSTS : impose HTTPS pendant un an. `includeSubDomains` couvre api.cmcbavocat.tn,
+  # qui est déjà en HTTPS ; `preload` n'est pas posé, il est difficile à annuler.
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: SAMEORIGIN
   Permissions-Policy: geolocation=(), microphone=(), camera=()
@@ -13,3 +17,10 @@
 
 /index.html
   Cache-Control: no-cache
+
+# Fichiers destinés aux agents et aux modèles de langage.
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+/.well-known/ard.json
+  Content-Type: application/json; charset=utf-8
