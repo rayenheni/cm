@@ -89,24 +89,34 @@ interface AccessIdentity { sub: string; email: string | null }
 /**
  * Vérifie le JWT `Cf-Access-Jwt-Assertion` : RS256 contre le JWKS de l'équipe,
  * puis `aud` et `exp`. Coût CPU ≈ 0,1 ms, compatible avec les 10 ms du plan gratuit.
+ *
+ * Renvoie `{ identity, reason }` : `reason` nomme la cause d'un refus, ce qui évite
+ * de chercher à l'aveugle quand l'admin renvoie 401. Une absence d'en-tête signifie
+ * presque toujours que Cloudflare Access n'est pas branché sur cette adresse.
  */
-async function accessIdentity(request: Request, env: Env): Promise<AccessIdentity | null> {
-  if (env.DEV_INSECURE_AUTH === 'true') return { sub: 'dev', email: 'dev@localhost' };
+type AccessFailure =
+  | 'access_not_configured'   // aucune application Access ne protège cette adresse
+  | 'token_invalid'           // en-tête présent mais JWT rejeté (signature, exp, aud, e-mail)
+  | 'team_domain_missing';    // secret ACCESS_TEAM_DOMAIN absent du Worker
+
+async function accessIdentityDetailed(request: Request, env: Env): Promise<{ identity: AccessIdentity | null; reason?: AccessFailure }> {
+  if (env.DEV_INSECURE_AUTH === 'true') return { identity: { sub: 'dev', email: 'dev@localhost' } };
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token) return null;
+  if (!token) return { identity: null, reason: 'access_not_configured' };
+  const denied: { identity: null; reason: AccessFailure } = { identity: null, reason: 'token_invalid' };
   // Le team domain est indispensable (il porte les clés de signature).
   // L'AUD ne l'est pas : on peut le remplacer par une liste d'adresses autorisées.
-  if (!env.ACCESS_TEAM_DOMAIN) return null;
-  if (!env.ACCESS_AUD && !env.ACCESS_ALLOWED_EMAIL) return null;
+  if (!env.ACCESS_TEAM_DOMAIN) return { identity: null, reason: 'team_domain_missing' };
+  if (!env.ACCESS_AUD && !env.ACCESS_ALLOWED_EMAIL) return denied;
   const [header, payload, signature] = token.split('.');
-  if (!header || !payload || !signature) return null;
+  if (!header || !payload || !signature) return denied;
   let parsedHeader: { kid?: string; alg?: string };
   let claims: { sub?: string; aud?: string | string[]; exp?: number; nbf?: number; iss?: string; email?: string };
   try {
     parsedHeader = JSON.parse(atob(header.replace(/-/g, '+').replace(/_/g, '/')));
     claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
-  } catch { return null; }
-  if (parsedHeader.alg !== 'RS256') return null;
+  } catch { return denied; }
+  if (parsedHeader.alg !== 'RS256') return denied;
   const team = env.ACCESS_TEAM_DOMAIN.replace(/^https?:\/\//, '').replace(/\/$/, '');
   // Le JWKS est mis en cache par le runtime entre les requêtes (Cache API).
   const jwksUrl = `https://${team}.cloudflareaccess.com/cdn-cgi/access/certs`;
@@ -114,51 +124,66 @@ async function accessIdentity(request: Request, env: Env): Promise<AccessIdentit
   let jwks = await cache.match(jwksUrl);
   if (!jwks) {
     const fetched = await fetch(jwksUrl);
-    if (!fetched.ok) return null;
+    if (!fetched.ok) return denied;
     jwks = new Response(fetched.body, { headers: { 'Cache-Control': 'max-age=3600' } });
     await cache.put(jwksUrl, jwks.clone());
   }
   const keys = await jwks.json<{ keys: JsonWebKey[] }>();
   const jwk = keys.keys.find(k => (k as JsonWebKey & { kid?: string }).kid === parsedHeader.kid) ?? keys.keys[0];
-  if (!jwk) return null;
+  if (!jwk) return denied;
   let valid = false;
   try {
     const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
     const raw = Uint8Array.from(atob(signature.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
     valid = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', key, raw, new TextEncoder().encode(`${header}.${payload}`));
-  } catch { return null; }
-  if (!valid) return null;
+  } catch { return denied; }
+  if (!valid) return denied;
   const now = Math.floor(Date.now() / 1000);
-  if (!claims.exp || claims.exp < now) return null;
-  if (claims.nbf && claims.nbf > now + 60) return null;
+  if (!claims.exp || claims.exp < now) return denied;
+  if (claims.nbf && claims.nbf > now + 60) return denied;
   // Deux modes de vérification, au choix :
   //  1. AUD  — le jeton a été émis pour CETTE application (le plus strict) ;
   //  2. e-mail — le jeton est signé par l'équipe et l'adresse est dans la liste.
   //     Sûr ici : la signature JWKS et l'émetteur sont déjà vérifiés au-dessus.
   if (env.ACCESS_AUD) {
     const aud = Array.isArray(claims.aud) ? claims.aud : [claims.aud];
-    if (!aud.includes(env.ACCESS_AUD)) return null;
+    if (!aud.includes(env.ACCESS_AUD)) return denied;
   }
   const allowed = (env.ACCESS_ALLOWED_EMAIL ?? '').split(',').map(v => v.trim().toLowerCase()).filter(Boolean);
   const email = (claims.email ?? '').toLowerCase();
-  if (allowed.length && !allowed.includes(email)) return null;
-  if (!claims.sub) return null;
+  if (allowed.length && !allowed.includes(email)) return denied;
+  if (!claims.sub) return denied;
   // Durcissement facultatif : si l'empreinte est fournie, seule cette identité écrit.
   // Sans elle, la politique Access (qui a le droit d'obtenir un jeton) fait foi.
-  if (env.ACCESS_SUB_SHA256 && (await sha256(claims.sub)) !== env.ACCESS_SUB_SHA256) return null;
-  return { sub: claims.sub, email: claims.email ?? null };
+  if (env.ACCESS_SUB_SHA256 && (await sha256(claims.sub)) !== env.ACCESS_SUB_SHA256) return denied;
+  return { identity: { sub: claims.sub, email: claims.email ?? null } };
 }
 
 async function requireIdentity(request: Request, env: Env): Promise<AccessIdentity> {
-  const identity = await accessIdentity(request, env);
-  if (!identity) throw new HttpError(401, 'UNAUTHENTICATED', 'Connexion requise.');
+  const { identity, reason } = await accessIdentityDetailed(request, env);
+  if (!identity) throw new HttpError(401, reason ?? 'UNAUTHENTICATED', 'Connexion requise.');
   return identity;
 }
 
+/** Message actionnable : dire quoi corriger plutôt que « connexion requise ». */
+function accessHint(reason: string): string | undefined {
+  switch (reason) {
+    case 'access_not_configured':
+      return "Aucune application Cloudflare Access ne protège cette adresse : la requête arrive sans jeton d'identité. Vérifiez Zero Trust > Access > Applications (destination = ce domaine).";
+    case 'team_domain_missing':
+      return "Le secret ACCESS_TEAM_DOMAIN n'est pas défini sur le Worker : impossible de vérifier la signature du jeton.";
+    case 'token_invalid':
+      return "Un jeton Access a bien été reçu mais il est refusé (signature, expiration, ou adresse absente de ACCESS_ALLOWED_EMAIL).";
+    default:
+      return undefined;
+  }
+}
+
 /** 401 enrichi du mode `access` : le client affiche l'écran Cloudflare, pas un mot de passe. */
-function unauthenticated(): Response {
+function unauthenticated(reason = 'UNAUTHENTICATED'): Response {
+  const hint = accessHint(reason);
   return json({
-    error: { code: 'UNAUTHENTICATED', message: 'Connexion requise.' },
+    error: { code: reason, message: 'Connexion requise.', ...(hint ? { hint } : {}) },
     authenticated: false, user: null, csrfToken: null, mode: 'access',
   }, 401);
 }
@@ -462,7 +487,7 @@ async function handle(request: Request, env: Env): Promise<Response> {
     let identity: AccessIdentity;
     try { identity = await requireIdentity(request, env); }
     catch (error) {
-      if (error instanceof HttpError && error.status === 401) return unauthenticated();
+      if (error instanceof HttpError && error.status === 401) return unauthenticated(error.code);
       throw error;
     }
     const who: AdminUser = { id: 1, email: identity.email ?? 'admin' };

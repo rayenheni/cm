@@ -40,11 +40,22 @@ ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.
 # ACCESS_AUD           = "64 caracteres hexadecimaux"
 # ACCESS_SUB_SHA256    = "..."  # durcissement facultatif
 
-# Domaine de l'API.
-# LAISSÉ VOLONTAIREMENT COMMENTÉ : un domaine personnalisé exige que la zone soit
-# hébergée chez Cloudflare. Tant que le DNS est chez OXA, `wrangler deploy` échouerait.
-# L'API reste alors sur https://cmcb-api.<compte>.workers.dev — le site fonctionne.
-# Décommente ces deux lignes UNIQUEMENT après avoir déplacé les nameservers chez Cloudflare.
-# routes = [
-#   { pattern = "api.cmcbavocat.tn", custom_domain = true }
-# ]
+# Adresses de l'API — le domaine est hébergé chez Cloudflare (NS = Cloudflare).
+#
+#   api.cmcbavocat.tn        PUBLIC  : articles, formulaire, suivi. AUCUN Access ici,
+#                              sinon les visiteurs devraient se connecter pour lire.
+#   api-admin.cmcbavocat.tn  PRIVÉ   : administration uniquement. Cloudflare Access
+#                              protège CETTE adresse (elle finit par -admin, donc
+#                              l'application Access doit être *api-admin*, pas *).
+#
+# Une route « custom_domain » crée elle-même l'enregistrement DNS et le certificat :
+# Cloudflare le place en mode proxifié (nuage orange) et c'est indispensable — le
+# trafic doit passer par le edge pour que le Worker s'exécute. Ne PAS basculer ces
+# enregistrements en « DNS only » (nuage gris) : la route cesserait de fonctionner.
+#
+# L'ancienne adresse https://cmcb-api.<compte>.workers.dev reste servie par défaut ;
+# elle n'est plus utilisée par le site.
+routes = [
+  { pattern = "api.cmcbavocat.tn", custom_domain = true },
+  { pattern = "api-admin.cmcbavocat.tn", custom_domain = true },
+]

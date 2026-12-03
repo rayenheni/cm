@@ -61,8 +61,9 @@ export function AdminAuth({ children }: { children: ReactNode }) {
   if (checking) return <div className="flex min-h-screen items-center justify-center bg-[#f6f3ec] text-ink-600" role="status">{a("Vérification de la session…", "Checking your session…")}</div>;
   if (authed) return <>{children}</>;
   if (accessMode) {
-    // Access a livré un jeton mais le Worker l'a refusé (souvent : AUD ou empreinte `sub`
-    // différente). On ne propose pas de mot de passe : il n'en existe aucun.
+    // L'accès est délégué à Cloudflare Access : soit aucune identité n'arrive
+    // (application Access absente ou sans effet sur cette adresse), soit le jeton
+    // est refusé. `error` contient le code et la correction à appliquer.
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f6f3ec] px-4 py-12">
         <div className="w-full max-w-sm rounded-xl border border-sand-300 bg-white p-8 text-center shadow-soft">
@@ -78,6 +79,9 @@ export function AdminAuth({ children }: { children: ReactNode }) {
             {a("L’accès est géré par Cloudflare Access : reconnectez-vous avec le compte autorisé.",
                "Access is managed by Cloudflare Access: sign in again with the allowed account.")}
           </p>
+          <a href="#/" className="mt-5 block text-sm text-wine-700 hover:underline">
+            {a("Retour au site", "Return to the website")}
+          </a>
         </div>
       </div>
     );
