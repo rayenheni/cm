@@ -1,4 +1,7 @@
-import { CABINET, EXPERTISES } from "@/data/content";
+import { CABINET } from "@/data/cabinet";
+
+export { CABINET };
+import { EXPERTISES } from "@/data/content";
 
 /**
  * Données SEO pures : aucune dépendance à React ni au DOM.
@@ -177,7 +180,11 @@ const HORAIRES = [
 ];
 
 /** Fiche « cabinet d'avocats » : adresse, téléphone, horaires, zone desservie. */
-export function jsonLdCabinet() {
+/**
+ * `coordonnees` est passé par `scripts/prerendre.mjs`, qui importe le module sans
+ * passer par l'alias `@` de Vite ; sur le site, la valeur par défaut suffit.
+ */
+export function jsonLdCabinet(coordonnees: { phone: string; email: string } = CABINET) {
   return {
     "@type": "LegalService",
     "@id": `${SITE}/#cabinet`,
@@ -188,8 +195,8 @@ export function jsonLdCabinet() {
     url: SITE,
     image: `${SITE}/og-image.jpg`,
     logo: `${SITE}/og-image.jpg`,
-    telephone: CABINET.phone,
-    email: CABINET.email,
+    telephone: coordonnees.phone,
+    email: coordonnees.email,
     priceRange: "€€",
     currenciesAccepted: "TND",
     address: {

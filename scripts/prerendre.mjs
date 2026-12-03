@@ -11,7 +11,7 @@
  *
  *   node scripts/prerendre.mjs    (appelé par `npm run build:pages`)
  */
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +29,40 @@ try {
 
 const { ROUTES_SEO, SITE, jsonLdCabinet, jsonLdFilAriane, urlLangue } = seo;
 
+let cabinet;
+try {
+  ({ CABINET: cabinet } = await import(path.join(racine, 'src/data/cabinet.ts')));
+} catch {
+  cabinet = { phone: '', email: '' };
+}
+
+/**
+ * Image du LCP de la page d'accueil.
+ *
+ * Lighthouse mesure 4,1 s de LCP sur mobile : la photo est demandée par React, donc
+ * seulement après le téléchargement et l'exécution des 550 Ko de JavaScript. On la
+ * déclare ici en `preload`, avec ses variantes, pour que le navigateur la télécharge
+ * en parallèle du script au lieu d'attendre qu'il s'exécute.
+ *
+ * Le nom de fichier contient un empreinte calculée par Vite : on le retrouve en lisant
+ * le bundle produit, une fois le build terminé.
+ */
+function trouverImage(nomDEBase) {
+  const dossier = path.join(dist, 'assets');
+  const trouve = readdirSync(dossier).find(
+    (fichier) => fichier.startsWith(`${nomDEBase}-`) && fichier.endsWith('.webp'),
+  );
+  return trouve ? `/assets/${trouve}` : null;
+}
+
+const portraitHero = trouverImage('portrait-accueil-v2');
+const portrait960 = trouverImage('portrait-accueil-960');
+const portrait640 = trouverImage('portrait-accueil-640');
+
+const preloadHero = portraitHero
+  ? `    <link rel="preload" as="image" href="${portraitHero}" imagesrcset="${portrait640} 640w, ${portrait960} 960w, ${portraitHero} 1536w" imagesizes="(min-width: 1024px) 46vw, 100vw" fetchpriority="high" />`
+  : '';
+
 /**
  * Relancer ce script sur un `dist` déjà prérendu ne doit rien empiler : tout ce qui a
  * été injecté est encadré de marqueurs, retirés ici avant de réinjecter.
@@ -37,6 +71,7 @@ const { ROUTES_SEO, SITE, jsonLdCabinet, jsonLdFilAriane, urlLangue } = seo;
 function nettoyer(html) {
   let propre = html.replace(/<!--\/?seo-head-->/g, '');
   propre = propre.replace(/<link rel="alternate" hreflang="[^"]*"[^>]*>\s*/g, '');
+  propre = propre.replace(/<link rel="preload" as="image"[^>]*>\s*/g, '');
   propre = propre.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>\s*/g, '');
   propre = propre.replace(/<style>main\[data-seo\][\s\S]*?<\/style>\s*/g, '');
   propre = propre.replace(/<noscript data-seo>[\s\S]*?<\/noscript>\s*/g, '');
@@ -61,6 +96,8 @@ try {
 /* ————————————————— Écriture d'une page ————————————————— */
 
 function htmlPour({ chemin, titre, description, reseau, contenu }) {
+  // La photo d'accueil n'est demandée que par la page d'accueil.
+  const preloadPage = chemin === '/' ? preloadHero : '';
   let html = indexHtml;
 
   html = html
@@ -77,7 +114,7 @@ function htmlPour({ chemin, titre, description, reseau, contenu }) {
       /<meta property="og:description"[^>]*>/,
       `<meta property="og:description" content="${echapper(description)}" />`
     )
-    .replace(/<link rel="canonical"[^>]*>/, '<link rel="canonical" href="__CANONIQUE__" />')
+    .replace(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="__CANONIQUE__" />${preloadPage ? `\n${preloadPage}` : ''}`)
     .replace(
       /<meta property="og:url"[^>]*>/,
       `<meta property="og:url" content="${SITE}${chemin}" />`
@@ -122,7 +159,7 @@ const pages = [];
 for (const route of ROUTES_SEO) {
   const reseau = {
     '@context': 'https://schema.org',
-    '@graph': [jsonLdCabinet(), ...(route.path === '/' ? [] : [jsonLdFilAriane(route.path, route.title.fr)])],
+    '@graph': [jsonLdCabinet(cabinet), ...(route.path === '/' ? [] : [jsonLdFilAriane(route.path, route.title.fr)])],
   };
   pages.push({
     chemin: route.path,
@@ -142,7 +179,7 @@ for (const article of articles) {
   const reseau = {
     '@context': 'https://schema.org',
     '@graph': [
-      jsonLdCabinet(),
+      jsonLdCabinet(cabinet),
       jsonLdFilAriane(chemin, fr.title),
       {
         '@type': 'Article',

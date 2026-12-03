@@ -8,6 +8,7 @@ import {
   jsonLdFilAriane,
   entreePour,
   estNonIndexable,
+  CABINET,
 } from "@/lib/seo-data";
 
 /**
@@ -119,7 +120,7 @@ export function useSeo(options: OptionsSeo = {}) {
       }
     }
 
-    const blocs: object[] = [jsonLdCabinet()];
+    const blocs: object[] = [jsonLdCabinet(CABINET)];
     if (chemin !== "/") blocs.push(jsonLdFilAriane(chemin, filAriane ?? titrePage.split(" — ")[0]));
     if (donnees?.length) blocs.push(...donnees);
     ecrireJsonLd(blocs);
