@@ -3,11 +3,28 @@
 -- de l'e-mailing et au passage à Access :
 --   * pas de table `outbox`            (aucun envoi de message)
 --   * pas de table `reservation_replies` (aucune réponse envoyée)
---   * pas de table `admins` / `sessions` (l'identité vient de Cloudflare Access)
+--   * `admins` / `sessions` servent à la connexion e-mail + mot de passe du Worker
 
 CREATE TABLE IF NOT EXISTS meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+
+-- Connexion de l'administration : e-mail + mot de passe, session par cookie.
+-- `password_hash` = `pbkdf2$<itérations>$<sel hex>$<dérivé hex>`.
+CREATE TABLE IF NOT EXISTS admins (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  created_at    TEXT NOT NULL
+);
+
+-- Le jeton de session n'est jamais stocké en clair : seule son empreinte SHA-256 l'est.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  admin_id   INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  csrf_token TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS articles (

@@ -8,11 +8,18 @@ export class ApiError extends Error {
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
 /**
- * Origin des appels d'administration. Cloudflare Access doit être posé sur une adresse
- * que les visiteurs n'utilisent jamais : sinon la lecture publique des articles
- * demanderait une connexion. Les deux origines sont donc distinctes en production.
+ * Origin des appels d'administration. Elle peut différer de l'origin publique
+ * (ex. api-admin.<domaine>) : Access y est optionnel, la connexion e-mail + mot de
+ * passe fonctionne dans les deux cas.
  */
 export const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE ?? '').replace(/\/+$/, '') || API_BASE;
+
+/**
+ * La connexion se fait par défaut avec une adresse e-mail et un mot de passe
+ * stockés dans D1. Mettre `VITE_ADMIN_MODE=access` pour déléguer l'identité à
+ * Cloudflare Access (aucun formulaire, écran Cloudflare à la place).
+ */
+export const ADMIN_USES_ACCESS = import.meta.env.VITE_ADMIN_MODE === 'access';
 /** Vrai si la requête touche une route réservée à l'administration. */
 const isAdminPath = (path: string): boolean =>
   path.startsWith('/admin')

@@ -1,6 +1,6 @@
 import { useAdminText, adminError } from './useAdminText';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken, ApiError } from '@/lib/api';
+import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken, ApiError, ADMIN_USES_ACCESS } from '@/lib/api';
 import type { AuthState } from '@/lib/api-types';
 import { Lock } from '@/components/Icons';
 import { Monogram } from '@/components/Logo';
@@ -26,17 +26,17 @@ export function AdminAuth({ children }: { children: ReactNode }) {
     api<AuthState>('/auth/session', { signal: controller.signal })
       .then(state => {
         setCsrfToken(state.csrfToken);
+        setSessionToken(state.sessionToken ?? null);
         setAuthed(state.authenticated);
         setAccessMode(state.mode === 'access');
       })
       .catch(err => {
         if (controller.signal.aborted) return;
-        // 401 = aucune session encore ouverte. Quand l'accès est délégué à Cloudflare
-        // Access, c'est la situation normale : le navigateur affiche le loader
-        // Cloudflare. On montre donc l'écran Access, jamais un formulaire de mot de
-        // passe qui n'existe pas dans ce déploiement.
+        // 401 = pas encore connecté : c'est le cas normal à l'ouverture de la page.
+        // On garde alors le formulaire e-mail / mot de passe, sans message d'erreur.
+        // Cloudflare Access, s'il est activé, est détecté par la configuration.
         const status = err instanceof ApiError ? err.status : 0;
-        if (status === 401) { setAccessMode(true); setError(''); }
+        if (status === 401) { setAccessMode(ADMIN_USES_ACCESS); setError(''); }
         else setError(adminError(err));
       })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
