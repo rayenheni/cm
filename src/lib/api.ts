@@ -15,7 +15,11 @@ export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, ''
 export const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE ?? '').replace(/\/+$/, '') || API_BASE;
 /** Vrai si la requête touche une route réservée à l'administration. */
 const isAdminPath = (path: string): boolean =>
-  path.startsWith('/admin') || path.startsWith('/auth/login') || path.startsWith('/auth/logout') || path.startsWith('/auth/password');
+  path.startsWith('/admin')
+  || path.startsWith('/auth/session')
+  || path.startsWith('/auth/login')
+  || path.startsWith('/auth/logout')
+  || path.startsWith('/auth/password');
 /** Absolute URL for an uploaded file (/media/…) served by the API host. */
 export function mediaUrl(path: string): string {
   return path.startsWith('/media/') ? `${API_BASE}${path}` : path;
@@ -28,8 +32,9 @@ export function isEmbeddedPreview(): boolean { try { return window.self !== wind
 export function setCsrfToken(token: string | null): void { csrfToken = token; }
 export async function api<T>(path: string, options: { method?: string; body?: unknown; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
   const method = options.method ?? 'GET';
-  // `/auth/session` est public (il sert à savoir si l'on est connecté) : il reste sur
-  // l'origin publique, pour que l'écran de connexion s'affiche même sans jeton Access.
+  // L'écran d'admin doit lire la session sur l'origin qui porte l'identité
+  // Cloudflare Access : seule cette adresse reçoit le jeton. Un 401 y est normal
+  // quand aucune session n'existe, et c'est ce qui déclenche l'écran de connexion.
   const base = isAdminPath(path) ? ADMIN_API_BASE : API_BASE;
   let response: Response;
   try {
