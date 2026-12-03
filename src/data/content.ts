@@ -1,33 +1,4 @@
-export const CABINET = {
-  name: "CMCB",
-  fullName: "CMCB avocat et conseils",
-  lawyer: "Maître Chaima Bhiri",
-  domain: "cmcbavocat.tn",
-  role: "Avocat au Barreau de Tunisie",
-  specialty: "Spécialisée en Droit Privé & Conseil Juridique",
-  tagline: [
-    "Le bon conseil pour vous guider.",
-    "La bonne stratégie pour vous protéger.",
-    "Le bon avocat pour vous défendre.",
-  ],
-  phone: "+216 92 166 466",
-  phoneHref: "tel:+21692166466",
-  whatsapp: "21692166466",
-  whatsappHref:
-    "https://wa.me/21692166466?text=" +
-    encodeURIComponent("Bonjour Maître Bhiri, je souhaite prendre rendez-vous au cabinet CMCB."),
-  email: "maitrechaimabhiri@gmail.com",
-  emailHref: "mailto:maitrechaimabhiri@gmail.com",
-  address: "Rue des Fleurs, Msaken 4070",
-  city: "Sousse — Tunisie",
-  mapsHref: "https://www.google.com/maps/search/?api=1&query=Rue+des+Fleurs+Msaken+4070+Sousse+Tunisie",
-  mapsEmbed:
-    "https://www.openstreetmap.org/export/embed.html?bbox=10.5450%2C35.7050%2C10.6250%2C35.7550&layer=mapnik&marker=35.7292%2C10.5806",
-  hours: "Lun – Ven : 9h00 – 17h30",
-  hoursSat: "Samedi : 9h00 – 13h00 (sur rendez-vous)",
-  linkedin: "https://www.linkedin.com/in/bhiri-chaima/",
-  facebook: "https://www.facebook.com/profile.php?id=61596343180357",
-};
+export { CABINET } from "@/data/cabinet";
 
 /* Photographies d'illustration (Pexels, licences libres).
    Aucun de ces visuels ne représente le cabinet ni Maître Bhiri. */
