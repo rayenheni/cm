@@ -48,8 +48,10 @@ ALLOWED_ORIGINS = "https://cmcbavocat.tn,https://www.cmcbavocat.tn,https://cmcb.
 #                              protège CETTE adresse (elle finit par -admin, donc
 #                              l'application Access doit être *api-admin*, pas *).
 #
-# Le CNAME de api-admin doit être en « DNS only » (nuage gris) : en mode proxifié,
-# le trafic n'atteint pas Access et la route ne s'active pas.
+# Une route « custom_domain » crée elle-même l'enregistrement DNS et le certificat :
+# Cloudflare le place en mode proxifié (nuage orange) et c'est indispensable — le
+# trafic doit passer par le edge pour que le Worker s'exécute. Ne PAS basculer ces
+# enregistrements en « DNS only » (nuage gris) : la route cesserait de fonctionner.
 #
 # L'ancienne adresse https://cmcb-api.<compte>.workers.dev reste servie par défaut ;
 # elle n'est plus utilisée par le site.
