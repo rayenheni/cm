@@ -8,4 +8,8 @@ Allow: /
 Disallow: /admin
 Disallow: /suivi
 
+# Page d'installation supprimée le 4 décembre 2026 (voir _redirects).
+# Conservée ici pour les moteurs qui auraient encore l'ancienne adresse en file.
+Disallow: /installation.html
+
 Sitemap: https://cmcbavocat.tn/sitemap.xml

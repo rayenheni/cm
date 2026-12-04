@@ -3,25 +3,31 @@
 # Cloudflare Pages ne sait PAS proxyfier vers un domaine externe (seulement
 # des réécritures relatives sur le même site) — d'où l'appel cross-origin + CORS.
 
-/installation.html /installation.html 200
+# Ancienne page d'installation : supprimée le 4 décembre 2026.
+#
+# Elle demandait une « clé d'installation » et un « mot de passe administrateur »
+# sur une page publique. Le serveur concerné (`/api/setup`) n'existe plus depuis le
+# passage à Cloudflare Worker : le formulaire envoyait donc des mots de passe à une
+# adresse inexistante, ce qui correspond exactement au motif que Google classe
+# comme « page trompeuse » (phishing). Les comptes administrateur sont désormais
+# créés avec `npm run admin:create` (Worker + D1).
+#
+# Ces deux redirections gardent les liens déjà partagés fonctionnels.
+/installation.html /confidentialite 301
+/setup /confidentialite 301
 
-# Ancienne URL de préparation Netlify, conservée pour les liens déjà partagés.
-/setup /installation.html 302
-
-# Anciennes URL en ancre (`/#/articles/x`) : les robots ne voient que le chemin,
-# d'où ces redirections permanentes vers les vraies pages, servies en HTML complet
-# par `scripts/prerendre.mjs` (un index.html par route).
-/articles        /articles/index.html        200
-/cabinet         /cabinet/index.html         200
-/contact         /contact/index.html         200
-/expertises      /expertises/index.html      200
-/faq             /faq/index.html             200
+# Pages servies en HTML complet par `scripts/prerendre.mjs` (un index.html par route).
+/cabinet          /cabinet/index.html          200
+/contact          /contact/index.html          200
+/expertises       /expertises/index.html       200
+/faq              /faq/index.html              200
 /mentions-legales /mentions-legales/index.html 200
-/confidentialite /confidentialite/index.html 200
+/confidentialite  /confidentialite/index.html  200
 
 # Articles servis en HTML complet (index.html par dossier). Un slug inconnu tombe
 # ici et charge l'application, qui affiche sa page « article introuvable ».
-/articles/*      /articles/index.html        200
+/articles         /articles/index.html         200
+/articles/*       /articles/index.html         200
 
 # Repli SPA : toute autre route (administration, suivi de dossier) charge l'application.
 /* /index.html 200
