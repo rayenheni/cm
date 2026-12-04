@@ -23,8 +23,11 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 
-# Private runtime data and compiled server
-data/
+# Private runtime data and compiled server.
+# Le slash initial est indispensable : `data/` sans slash exclut *tout* dossier
+# nommé « data », y compris `src/data/` — c'est ce qui a fait disparaître
+# `src/data/cabinet.ts` du commit et cassé le build de production.
+/data/
 backups/
 build/
 *.sqlite
