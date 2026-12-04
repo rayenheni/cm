@@ -41,10 +41,11 @@ qui affiche une page de connexion inattendue figure aussi parmi les signaux de p
 
 | Action | Détail |
 |---|---|
-| Page supprimée | `installation.html`, `installation.js`, `installation.css` retirés du dépôt |
+| Page supprimée (Cloudflare) | `installation.html`, `.js`, `.css` retirés de `deploy/cloudflare/static/` |
+| Page supprimée (Netlify) | les mêmes fichiers retirés de `deploy/netlify/static/`, où ils étaient **aussi** publiés par `npm run build:netlify` |
 | Redirections | `/installation.html` et `/setup` → `/confidentialite` en 301 |
 | `robots.txt` | `Disallow: /installation.html` ajouté |
-| Build vérifié | aucun fichier `installation.*` dans `dist/` |
+| Build vérifié | aucun fichier `installation.*` dans `dist/`, ni en Cloudflare ni en Netlify |
 
 Les comptes administrateur se créent désormais autrement, sans page publique :
 

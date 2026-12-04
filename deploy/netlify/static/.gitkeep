@@ -1,0 +1,8 @@
+# Dossier statique du déploiement Netlify (prévisualisation).
+#
+# Il doit exister même vide : `vite.config.ts` le passe à `publicDir` quand
+# CMCB_NETLIFY_BUILD=1, et Vite échoue sur un dossier introuvable.
+#
+# Il ne contient volontairement plus aucun fichier : la page `installation.html`
+# qui s'y trouvait demandait un mot de passe administrateur sur une page publique,
+# publiée par `npm run build:netlify` (voir ALERTE-SECURITE-GOOGLE.md).
