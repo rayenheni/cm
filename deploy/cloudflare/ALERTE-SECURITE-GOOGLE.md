@@ -71,15 +71,28 @@ https://cmcbavocat.tn/installation.html
 
 Elle doit rediriger vers la page de confidentialité, pas afficher un formulaire.
 
-### 2. Supprimer le sous-domaine `api-admin`
+### 2. Le sous-domaine `api-admin` : c'est réglé dans le code
 
-Tableau de bord Cloudflare → **Workers & Pages** → `cmcb-api` → **Settings** →
-**Domains & Routes** → retirer `api-admin.cmcbavocat.tn`.
+Il n'y a plus rien à supprimer à la main. La route a été retirée de
+`wrangler.toml` : elle disparaît au prochain déploiement du Worker, et ne revient
+plus.
 
-Ce domaine n'est plus utilisé : l'administration passe par `api.cmcbavocat.tn`.
+C'était le piège : le supprimer depuis le tableau de bord ne servait à rien, car
+cette ligne le recréait à chaque déploiement.
 
-Optionnel mais recommandé : **Zero Trust** → **Access** → **Applications** → supprimer
-l'application `empty-tooth-adab`. Elle ne protège plus rien d'utile.
+Ce sous-domaine ne sert plus à rien depuis que l'administration utilise un
+formulaire e-mail + mot de passe (Cloudflare Access est abandonné).
+
+Il reste une chose à vérifier **dans le tableau de bord Pages**, parce qu'elle est
+invisible depuis le code :
+
+**Workers & Pages** → projet **`cm`** → **Settings** → **Variables and Secrets**
+
+Si tu y vois une variable `VITE_ADMIN_API_BASE` qui pointe vers
+`https://api-admin.cmcbavocat.tn` : **supprime-la**, puis
+**Deployments** → **Retry deployment** (ou pousse un commit).
+
+Tant qu'elle est là, l'écran de connexion continue d'appeler `api-admin`.
 
 ### 3. Demander la révision dans Search Console
 
