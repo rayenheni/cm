@@ -53,7 +53,17 @@ export async function api<T>(path: string, options: { method?: string; body?: un
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError('Le serveur est indisponible. Vérifiez votre connexion et réessayez.', 0, 'NETWORK_ERROR');
+    // Message volontairement explicite : il donne l'adresse réellement appelée.
+    // Sans elle, un blocage CORS (mauvaise origine autorisée sur le Worker) et une
+    // vraie coupure réseau produisent le même écran, impossible à distinguer.
+    const cible = `${base}/api${path}`;
+    throw new ApiError(
+      base
+        ? `Le serveur ${base} n'a pas répondu. La connexion est peut-être bloquée par le navigateur (adresse non autorisée côté API). Détail technique : ${cible}`
+        : `Le serveur n'a pas répondu (adresse de l'API non configurée dans ce build). Détail technique : ${cible}`,
+      0,
+      'NETWORK_ERROR',
+    );
   }
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
