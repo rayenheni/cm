@@ -8,11 +8,20 @@ export class ApiError extends Error {
  */
 export const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
 /**
- * Origin des appels d'administration. Elle peut différer de l'origin publique
- * (ex. api-admin.<domaine>) : Access y est optionnel, la connexion e-mail + mot de
- * passe fonctionne dans les deux cas.
+ * Origin des appels d'administration.
+ *
+ * Elle suit désormais `VITE_API_BASE` : le Worker sert à la fois le site public et
+ * l'administration, et Cloudflare Access n'est plus utilisé (un formulaire
+ * e-mail + mot de passe l'a remplacé).
+ *
+ * `VITE_ADMIN_API_BASE` reste lue, mais seulement si elle est définie ET ne pointe
+ * pas vers `api-admin.<domaine>` : une valeur oubliée dans les variables du projet
+ * Cloudflare envoyait l'administration vers un sous-domaine qui renvoyait vers
+ * Access, et l'écran de connexion affichait « le serveur n'a pas répondu ».
  */
-export const ADMIN_API_BASE = (import.meta.env.VITE_ADMIN_API_BASE ?? '').replace(/\/+$/, '') || API_BASE;
+const adminOverride = (import.meta.env.VITE_ADMIN_API_BASE ?? '').replace(/\/+$/, '');
+const adminOverrideUsable = adminOverride !== '' && !/\/\/api-admin\./.test(adminOverride);
+export const ADMIN_API_BASE = adminOverrideUsable ? adminOverride : API_BASE;
 
 /**
  * La connexion se fait par défaut avec une adresse e-mail et un mot de passe

@@ -20,9 +20,6 @@ account_id = "489bede0441c730f2face036421b8a24"
 #
 #   api.cmcbavocat.tn        PUBLIC  : articles, formulaire, suivi. AUCUN Access ici,
 #                              sinon les visiteurs devraient se connecter pour lire.
-#   api-admin.cmcbavocat.tn  PRIVÉ   : administration uniquement. Cloudflare Access
-#                              protège CETTE adresse (elle finit par -admin, donc
-#                              l'application Access doit être *api-admin*, pas *).
 #
 # ATTENTION : ce bloc doit rester AVANT toute section [table] ([observability],
 # [[d1_databases]], [vars]…). Placé après, TOML le range dans la dernière section :
@@ -33,8 +30,11 @@ account_id = "489bede0441c730f2face036421b8a24"
 # en mode proxifié (nuage orange). Ne PAS la basculer en « DNS only ».
 routes = [
   { pattern = "api.cmcbavocat.tn", custom_domain = true },
-  { pattern = "api-admin.cmcbavocat.tn", custom_domain = true },
 ]
+# `api-admin.cmcbavocat.tn` a été retiré : Cloudflare Access n'est plus utilisé
+# (connexion e-mail + mot de passe), et ce sous-domaine ne servait plus qu'à
+# renvoyer vers un écran de connexion Access supprimé. Le supprimer du tableau de
+# bord ne suffisait pas : cette liste le recréait à chaque déploiement du Worker.
 
 
 # Pas de nodejs_compat : le Worker n'utilise que les API Web standard

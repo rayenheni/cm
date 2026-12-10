@@ -14,8 +14,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const normalize = (value) => (value ?? '').trim().replace(/\/+$/, '');
 
+// `api-admin.<domaine>` est ignoré : cette adresse n'existe plus (route retirée de
+// wrangler.toml). La garder dans la CSP ne servirait qu'à perpétuer l'erreur.
 const origins = [normalize(process.env.VITE_API_BASE), normalize(process.env.VITE_ADMIN_API_BASE)]
   .filter(Boolean)
+  .filter((origin) => !/\/\/api-admin\./.test(origin))
   // Dédoublonne : les deux variables pointent souvent vers la même origin en local.
   .filter((origin, index, all) => all.indexOf(origin) === index);
 
