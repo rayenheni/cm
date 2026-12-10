@@ -1,6 +1,6 @@
 import { useAdminText, adminError } from './useAdminText';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken, ApiError, ADMIN_USES_ACCESS } from '@/lib/api';
+import { api, clearSession, isEmbeddedPreview, setCsrfToken, setSessionToken, ADMIN_USES_ACCESS } from '@/lib/api';
 import type { AuthState } from '@/lib/api-types';
 import { Lock } from '@/components/Icons';
 import { Monogram } from '@/components/Logo';
@@ -30,14 +30,16 @@ export function AdminAuth({ children }: { children: ReactNode }) {
         setAuthed(state.authenticated);
         setAccessMode(state.mode === 'access');
       })
-      .catch(err => {
+      .catch(() => {
+        // Ouverture de la page : ce test ne sert qu'à savoir s'il existe déjà une
+        // session. Aucun message n'est affiché, quelle que soit la cause de
+        // l'échec — un réseau lent, un onglet rouvert, une requête annulée ou un
+        // 401 (cas normal) produisaient sinon un avertissement alarmant sur un
+        // écran où l'utilisateur n'a rien demandé. C'est le bouton « Se connecter »
+        // qui rend compte des vraies erreurs.
         if (controller.signal.aborted) return;
-        // 401 = pas encore connecté : c'est le cas normal à l'ouverture de la page.
-        // On garde alors le formulaire e-mail / mot de passe, sans message d'erreur.
-        // Cloudflare Access, s'il est activé, est détecté par la configuration.
-        const status = err instanceof ApiError ? err.status : 0;
-        if (status === 401) { setAccessMode(ADMIN_USES_ACCESS); setError(''); }
-        else setError(adminError(err));
+        setAccessMode(ADMIN_USES_ACCESS);
+        setError('');
       })
       .finally(() => { if (!controller.signal.aborted) setChecking(false); });
     const expired = () => { setAuthed(false); clearSession(); setError(a("Votre session a expiré. Reconnectez-vous.", "Your session has expired. Please sign in again.")); };
