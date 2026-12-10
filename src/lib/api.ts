@@ -61,6 +61,11 @@ export async function api<T>(path: string, options: { method?: string; body?: un
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     });
   } catch (error) {
+    // Requête annulée : ce n'est pas une panne. `AbortError` est le cas standard,
+    // mais un abandon pendant la poignée de main TLS remonte parfois comme
+    // `TypeError: NetworkError when attempting to fetch resource` (Firefox). Sans
+    // ce test, une simple annulation affichait « le serveur n'a pas répondu ».
+    if (options.signal?.aborted) throw new ApiError('Requête annulée.', 499, 'ABORTED');
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     // Message volontairement explicite : il donne l'adresse réellement appelée.
     // Sans elle, un blocage CORS (mauvaise origine autorisée sur le Worker) et une
